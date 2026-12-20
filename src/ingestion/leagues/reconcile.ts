@@ -156,7 +156,7 @@ export function eventTotals(matches: ParsedLeagueMatch[], standings: ParsedLeagu
       if (g.ownGoal) continue;
       const club = [m.home, m.away].find(t => t.sourceId === g.teamId);
       if (!club || !g.id || !g.name) return [];
-      players.set(g.id, { sourcePlayerId: g.id, playerName: g.name, sourceTeamId: club.sourceId,
+      players.set(g.id, { sourcePlayerId: g.id, playerName: players.get(g.id)?.playerName ?? g.name, sourceTeamId: club.sourceId,
         teamName: club.name, goals: (players.get(g.id)?.goals ?? 0) + 1, rank: 0 });
     }
   }
