@@ -40,6 +40,16 @@ describe('league picker and hub', () => {
     expect(screen.getByRole('link', { name: /asean|aff cup/i })).toBeTruthy();
   });
 
+  it('opens the scoring deep link and switches to the results list', async () => {
+    const user = userEvent.setup();
+    renderAt('/leagues/la-liga?tab=scorers');
+    expect(await screen.findByText('Mbappé')).toBeTruthy();
+    expect(screen.queryByText('22')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /kết quả|results/i }));
+    expect((await screen.findByRole('listitem')).textContent).toContain('2–1');
+    expect(screen.queryByText('Mbappé')).toBeNull();
+  });
+
   it('opens a league hub with standings and live tabs', async () => {
     const user = userEvent.setup();
     renderAt('/leagues/la-liga');

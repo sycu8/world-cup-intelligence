@@ -10,7 +10,7 @@ export type ParsedLeagueTeam = {
 export type ParsedLeagueMatch = {
   sourceEventId: string;
   kickoffUtc: string;
-  status: 'scheduled' | 'live' | 'completed';
+  status: 'scheduled' | 'live' | 'completed' | 'postponed';
   minute: number;
   home: ParsedLeagueTeam;
   away: ParsedLeagueTeam;
@@ -132,9 +132,9 @@ export function parseEspnScoreboardEvents(payload: unknown, seasonYear?: number)
     const statusType = competition.status?.type;
     if (!homeC.team?.id || !awayC.team?.id || homeC.team.id === awayC.team.id ||
         !homeC.team.displayName || !awayC.team.displayName || !statusType?.state ||
-        !['pre', 'in', 'post'].includes(statusType.state) ||
-        /cancel|postpon|suspend|abandon/i.test(statusType.name ?? '')) continue;
-    if (statusType.state !== 'pre' && [homeC, awayC].some(c => !/^\d+$/.test(String(c.score)))) continue;
+        !['pre', 'in', 'post'].includes(statusType.state)) continue;
+    const postponed = /cancel|postpon|suspend|abandon/i.test(statusType.name ?? '');
+    if (!postponed && statusType.state !== 'pre' && [homeC, awayC].some(c => !/^\d+$/.test(String(c.score)))) continue;
     const week = event.week?.number ?? null;
     const groupHint =
       event.grouping?.displayName ??
@@ -150,7 +150,7 @@ export function parseEspnScoreboardEvents(payload: unknown, seasonYear?: number)
     matches.push({
       sourceEventId: String(event.id),
       kickoffUtc: new Date(event.date).toISOString(),
-      status: mapEspnStatus(statusType?.state, statusType?.completed),
+      status: postponed ? 'postponed' : mapEspnStatus(statusType.state, statusType.completed),
       minute: statusType.state === 'pre' ? 0 : parseMinute(statusType?.detail, competition.status?.displayClock, competition.status?.period),
       home: teamFromCompetitor(homeC, 'Home'),
       away: teamFromCompetitor(awayC, 'Away'),

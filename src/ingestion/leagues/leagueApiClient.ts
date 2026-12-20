@@ -56,9 +56,7 @@ export function espnMatches(body: string, league: LeagueCatalogEntry): ParsedLea
 async function fetchCalendar(league: LeagueCatalogEntry) {
   const now = new Date();
   const dates = [String(league.year)];
-  if (league.id !== ASEAN_CHAMP_ID && now.getUTCMonth() === 11 && now.getUTCFullYear() === league.year) {
-    dates.push((league.year + 1) + '01');
-  } else if (league.id !== ASEAN_CHAMP_ID && now.getUTCFullYear() > league.year) {
+  if (league.id !== ASEAN_CHAMP_ID && now >= new Date(league.year + '-12-01T00:00:00Z')) {
     dates.push(String(league.year + 1));
   }
   const result = new Map<string, ParsedLeagueMatch>();
@@ -84,6 +82,11 @@ export async function loadRemoteLeague(league: LeagueCatalogEntry) {
     vpf ? [] : read(ESPN_SITE + '/' + slug + '/news', s => parseEspnNews(JSON.parse(s))),
   ]);
   const standings = validTable(league, table) ? table : [];
+  if (!standings.length || !leaders.length || !matches.length) {
+    logError('incomplete league feed', {
+      league: league.slug, matches: matches.length, standings: standings.length, scorers: leaders.length,
+    });
+  }
   const teams = new Map(standings.map(row => [row.team.sourceId, row.team]));
   const scorers: ParsedLeagueScorer[] = [];
   for (const leader of leaders) {
