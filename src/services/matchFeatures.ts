@@ -1,3 +1,4 @@
+import { isClubLeagueTournamentId } from '../constants/leagues';
 import { loadRosterForm } from './rosterForm';
 import type { MatchRow, TeamRow } from '../db/schema';
 import type { LineupFeatures, MatchFeatureInput, TeamFeatures } from '../models/probability/types';
@@ -254,6 +255,7 @@ export async function buildMatchFeaturesWithForm(
     away: awayForm,
   });
 
+  if (isClubLeagueTournamentId(match.tournament_id)) features.clubGoalPrior = true;
   if (rosterForm) features.rosterForm = rosterForm;
   if (homeLineup) features.homeLineup = homeLineup;
   if (awayLineup) features.awayLineup = awayLineup;

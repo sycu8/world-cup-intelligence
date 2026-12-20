@@ -166,7 +166,8 @@ export async function computeProbability(
     timestamp: nowIso(),
     minute: input.minute,
     second: input.second,
-    modelVersion: mode === 'v4' ? MODEL_VERSION_V4 : impact ? MODEL_VERSION + '+player-form-v1' : MODEL_VERSION,
+    modelVersion: mode === 'v4' ? MODEL_VERSION_V4 : MODEL_VERSION +
+      (input.clubGoalPrior ? '+club-xg-v1' : '') + (impact ? '+player-form-v1' : ''),
     ...(impact && { formImpact: impact }),
     inputHash,
     homeWinProb: wdl.homeWin,

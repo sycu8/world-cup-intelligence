@@ -183,3 +183,26 @@ it('never fills gaps with older matches or uses future, cross-season, corrected 
     sql.exec('ROLLBACK TO orig; RELEASE orig');
   }
 });
+
+it('uses supplied VPF results without fetching the season page twice and preserves absent stats', async () => {
+  const {db,sql} = database();
+  sql.exec(`UPDATE league_sync_state SET tournament_id='t-vleague';
+    UPDATE teams SET id='team-vl-vpf-a' WHERE id='team-liga-83';
+    UPDATE teams SET id='team-vl-vpf-b' WHERE id='team-liga-89';
+    UPDATE matches SET tournament_id='t-vleague',source_event_id='vpf-a-vs-vpf-b',
+      home_team_id='team-vl-vpf-a',away_team_id='team-vl-vpf-b',home_score=0;`);
+  const link = (id:string) => '<a href="/player/'+id+'/?sid=154439">'+id+'</a>';
+  const side = (team:string) => 'jo-team-squad' + Array.from({length:11},(_,i) =>
+    '<div class="jstable-row"><div>'+link(team+i)+'</div><div class="jstable-cell">'+
+    (i?'Tiền đạo':'Thủ môn')+'</div>').join('');
+  const doc = 'id="stab_main"<a href="/team/a/?sid=154439"><a href="/team/b/?sid=154439">' +
+    'jsTblVerticalTimeLine<tr>'+link('a1')+'/yellow_card.png</tr></table>id="stab_squad"'+side('a')+side('b');
+  const fetcher = vi.fn().mockResolvedValue(new Response(doc));
+  vi.stubGlobal('fetch',fetcher);
+  await refreshLeagueReports(db, getLeagueBySlug('v-league-1')!, [{
+    sourceEventId:'vpf-a-vs-vpf-b',kickoffUtc:game.kickoff_utc,homeScore:0,awayScore:0,vpfReport:'a-vs-b',
+  }]);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0]?.[0]).toBe('https://vpf.vn/match/a-vs-b/');
+  expect(sql.prepare('SELECT COUNT(*) n,COUNT(assists) a FROM league_appearances').get()).toMatchObject({n:22,a:0});
+});

@@ -247,6 +247,15 @@ export async function syncLeague(env: AppEnv, league: LeagueCatalogEntry): Promi
   } else {
     await saveSnapshot(env, league, payload);
   }
+  if (!localDemo && league.slug === 'v-league-1') {
+    // Keep the slower report requests off the shared scheduled invocation.
+    const { reportCalendar, refreshLeagueReports } = await import('./refreshAppearances');
+    const calendar = reportCalendar(payload.matches);
+    const work = env.INGEST_QUEUE
+      ? env.INGEST_QUEUE.send({ type: 'sync_vpf_reports', idempotencyKey: crypto.randomUUID(), calendar })
+      : refreshLeagueReports(env.DB, league, calendar);
+    await work.catch(error => recordFailure(env, league, 'vpf-reports', error));
+  }
   const matchesUpserted = payload.matches.length;
   const standingsUpserted = payload.standings.length;
   const scorersUpserted = payload.scorers.length;

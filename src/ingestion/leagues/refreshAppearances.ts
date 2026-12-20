@@ -3,8 +3,18 @@ import { logWarn } from '../../utils/logger';
 import { espnReport, vpfReport, type Appearance, type ReportGame } from './playerReports';
 import { parseVpfCalendar } from './vpf';
 
+import type { ParsedLeagueMatch } from './parseLeagueSources';
+
+export type VpfFixture = Pick<ParsedLeagueMatch, 'sourceEventId' | 'kickoffUtc' | 'homeScore' | 'awayScore' | 'vpfReport'>;
+
+export function reportCalendar(matches: ParsedLeagueMatch[]): VpfFixture[] {
+  return matches.filter(m => m.status === 'completed' && m.vpfReport)
+    .map(({sourceEventId, kickoffUtc, homeScore, awayScore, vpfReport}) =>
+      ({sourceEventId, kickoffUtc, homeScore, awayScore, vpfReport}));
+}
+
 async function read(url: string) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(7500), headers: {
+  const r = await fetch(url, { signal: AbortSignal.timeout(url.startsWith('https://vpf.vn/') ? 18000 : 7500), headers: {
     'User-Agent': 'PitchIntel/1.0 (+https://pitchintel.orangecloud.vn)',
   } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -37,7 +47,7 @@ export async function storeReport(db: D1Database, league: LeagueCatalogEntry, ga
   ]);
 }
 
-export async function refreshLeagueReports(db: D1Database, league: LeagueCatalogEntry) {
+export async function refreshLeagueReports(db: D1Database, league: LeagueCatalogEntry, supplied?: VpfFixture[]) {
   const { results } = await db.prepare(`SELECT m.id,m.source_event_id,m.kickoff_utc,m.home_team_id,m.away_team_id,
     m.home_score,m.away_score,h.name home,a.name away FROM matches m
     JOIN teams h ON h.id=m.home_team_id JOIN teams a ON a.id=m.away_team_id
@@ -49,20 +59,28 @@ export async function refreshLeagueReports(db: D1Database, league: LeagueCatalog
     .bind(league.season,league.id,league.year+'-07-01',(league.year+1)+'-07-01',league.season,new Date().toISOString())
     .all<ReportGame>();
   if (!results?.length) return;
-  const calendar = league.espnSlug ? [] : parseVpfCalendar(await read('https://vpf.vn/season/v-league-2027/?action=calendar&pagejs=1'));
+  // Reuse the same season-validated feed as the results table. A failed
+  // calendar request must not put four valid games on a six-hour cooldown.
+  const calendar = league.espnSlug ? [] : supplied?.length ? supplied :
+    reportCalendar(parseVpfCalendar(await read('https://vpf.vn/season/v-league-2027/?action=calendar&pagejs=1')));
+  if (!league.espnSlug && !calendar.length) throw new Error('VPF report links unavailable');
   for (let i=0; i<results.length; i+=2) {
     await Promise.all(results.slice(i,i+2).map(async game => {
       try {
         const event = /^espn-(\d+)$/.exec(game.source_event_id)?.[1];
-        const slug = calendar.find(m => m.sourceEventId === game.source_event_id && m.status === 'completed' &&
+        const slug = calendar.find(m => m.sourceEventId === game.source_event_id &&
           m.kickoffUtc === game.kickoff_utc && m.homeScore === game.home_score && m.awayScore === game.away_score)?.vpfReport;
         const url = league.espnSlug && event ? 'https://www.espn.com/soccer/match/_/gameId/' + event :
-          slug ? 'https://vpf.vn/match/' + slug + '/' : null;
+          slug && /^[\w-]+$/.test(slug) ? 'https://vpf.vn/match/' + slug + '/' : null;
         if (!url) throw new Error('Missing report link');
         const html = await read(url);
         const rows = (league.espnSlug ? espnReport : vpfReport)(html,league,game);
         await storeReport(db,league,game,url,rows);
       } catch (error) {
+        if (!league.espnSlug && !(error instanceof Error && ['No verified lineup','Missing report link'].includes(error.message))) {
+          // Retry transient network/database errors through the ingest queue.
+          throw error;
+        }
         logWarn('Player report deferred', { match: game.id, error: String(error) });
         await db.prepare(`INSERT INTO league_game_reports(match_id,season,retry_at) VALUES (?,?,?)
           ON CONFLICT(match_id) DO UPDATE SET retry_at=excluded.retry_at`)
@@ -74,8 +92,9 @@ export async function refreshLeagueReports(db: D1Database, league: LeagueCatalog
 
 // A bounded backfill independent of the standings and scorer refresh.
 export async function refreshAppearances(db: D1Database) {
-  for (let i=0; i<CLUB_LEAGUES.length; i+=2) {
-    await Promise.all(CLUB_LEAGUES.slice(i,i+2).map(league =>
+  const espn = CLUB_LEAGUES.filter(l => l.espnSlug);
+  for (let i=0; i<espn.length; i+=2) {
+    await Promise.all(espn.slice(i,i+2).map(league =>
       refreshLeagueReports(db,league).catch(error => logWarn('Player reports unavailable',
         { league: league.slug, error: String(error) }))));
   }

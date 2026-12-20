@@ -85,15 +85,23 @@ export async function getDisplaySnapshot(
   return getLatestSnapshot(db, matchId);
 }
 
-export async function saveSnapshot(db: D1Database, result: ProbabilityResult, r2Key?: string): Promise<string> {
+export async function saveSnapshot(db: D1Database, result: ProbabilityResult, r2Key?: string,
+  scheduledOnly = false): Promise<string> {
   const id = newId('ps');
+  // Recheck at write time. Retries must neither duplicate identical forecasts
+  // nor add retrospective predictions if a match started during computation.
+  const guard = scheduledOnly ? `WHERE EXISTS (
+    SELECT 1 FROM matches WHERE id=? AND status='scheduled' AND datetime(kickoff_utc)>datetime('now')
+  ) AND NOT EXISTS (SELECT 1 FROM (
+    SELECT input_hash,model_version FROM probability_snapshots WHERE match_id=? ORDER BY ${latestOrder} LIMIT 1
+  ) WHERE input_hash=? AND model_version=?)` : '';
   await db
     .prepare(
       `INSERT INTO probability_snapshots (
         id, match_id, minute, second, home_win_prob, draw_prob, away_win_prob,
         expected_home_goals, expected_away_goals, most_likely_score, scoreline_json,
         interval_json, confidence, model_version, input_hash, feature_snapshot_r2_key, explanation_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? ${guard}`,
     )
     .bind(
       id,
@@ -117,6 +125,7 @@ export async function saveSnapshot(db: D1Database, result: ProbabilityResult, r2
         topPositiveFactors: result.topPositiveFactors,
         topNegativeFactors: result.topNegativeFactors,
       }),
+      ...(scheduledOnly ? [result.matchId, result.matchId, result.inputHash, result.modelVersion] : []),
     )
     .run();
   return id;

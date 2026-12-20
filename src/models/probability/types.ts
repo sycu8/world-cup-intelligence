@@ -72,6 +72,7 @@ export type RefereeFeatures = {
 };
 
 export type MatchFeatureInput = {
+  clubGoalPrior?: boolean;
   rosterForm?: import('./rosterForm').RosterForm;
   matchId: string;
   tournamentYear: number;

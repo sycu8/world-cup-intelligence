@@ -28,16 +28,26 @@ it('uses current form on both views despite UUID order and keeps the original ar
     } as unknown as D1Database;
     const formImpact = { games: 4, includesAssists: false, home: {regulars: 9,trend: 1},
       away: {regulars: 8,trend: 0}, homePct: 1.5, awayPct: -1.5 };
-    const id = await saveSnapshot(db, {
+    const result = {
       matchId:'fixture',minute:0,second:0,homeWinProb:0.5,drawProb:0.3,awayWinProb:0.2,
       expectedHomeGoals:1.2,expectedAwayGoals:0.8,mostLikelyScore:'1-0',scorelineDistribution:{'1-0':0.2},
       intervalDistribution:{},confidence:0.8,modelVersion:'wc-prob-v5+player-form-v1',inputHash:'test',formImpact,
-    } as ProbabilityResult);
+    } as ProbabilityResult;
+    const id = await saveSnapshot(db, result);
     const latest = await getDisplaySnapshot(db, 'fixture', 'scheduled');
     expect(latest?.id).toBe(id);
     expect(JSON.parse(latest!.explanation_json!).formImpact).toEqual(formImpact);
     expect(await listLatestSnapshotsForTournament(db, 'liga')).toMatchObject([{matchId:'fixture',homeWinProb:0.5}]);
     expect((await getDisplaySnapshot(db, 'fixture', 'completed'))?.id).toBe('z');
+    sql.exec(`ALTER TABLE matches ADD COLUMN status TEXT DEFAULT 'scheduled';
+      ALTER TABLE matches ADD COLUMN kickoff_utc TEXT DEFAULT '2099-01-01T00:00:00Z';`);
+    const next = { ...result, inputHash:'updated' };
+    await saveSnapshot(db, next, undefined, true);
+    await saveSnapshot(db, next, undefined, true);
+    sql.exec("UPDATE matches SET status='completed'");
+    await saveSnapshot(db, { ...next, inputHash:'late' }, undefined, true);
+    expect(sql.prepare("SELECT input_hash FROM probability_snapshots WHERE input_hash IN ('late','updated')").all())
+      .toEqual([{ input_hash:'updated' }]);
   } finally {
     sql.close();
   }

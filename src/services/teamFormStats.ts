@@ -1,3 +1,4 @@
+import { isClubLeagueTournamentId } from '../constants/leagues';
 import type { D1Database } from '@cloudflare/workers-types';
 
 export type TeamFormSnapshot = {
@@ -16,9 +17,24 @@ type MatchRow = {
   away_team_id: string;
   home_score: number;
   away_score: number;
-  home_xg: number;
-  away_xg: number;
+  home_xg: number | null;
+  away_xg: number | null;
+  tournament_id?: string;
+  source_event_id?: string | null;
 };
+
+// ESPN scoreboard and VPF calendar inserts omit both xG fields. D1 fills
+// these with zero. Keep measured pairs (including a single zero) unchanged.
+// Weight selected on the first 877 fixtures, before the temporal holdout.
+export function clubGoalEstimate(goals: number) {
+  return goals * 0.85 + 1.35 * 0.15;
+}
+
+function needsClubEstimate(row: MatchRow) {
+  return isClubLeagueTournamentId(row.tournament_id) &&
+    /^(espn-|vpf-)/.test(row.source_event_id ?? '') &&
+    (row.home_xg ?? 0) === 0 && (row.away_xg ?? 0) === 0;
+}
 
 const FORM_BLEND = 0.65;
 
@@ -30,7 +46,7 @@ export async function getTeamFormSnapshot(
   beforeKickoffUtc?: string,
 ): Promise<TeamFormSnapshot | null> {
   const beforeClause = beforeKickoffUtc ? ' AND kickoff_utc < ?' : '';
-  const baseSql = `SELECT home_team_id, away_team_id, home_score, away_score, home_xg, away_xg
+  const baseSql = `SELECT home_team_id, away_team_id, home_score, away_score, home_xg, away_xg, tournament_id, source_event_id
        FROM matches
        WHERE status IN ('completed', 'finished') AND (home_team_id = ? OR away_team_id = ?)${beforeClause}`;
   const orderLimit = ` ORDER BY kickoff_utc DESC LIMIT ?`;
@@ -74,7 +90,7 @@ export async function loadHistoricalFormForTeams(
     const placeholders = chunk.map(() => '?').join(',');
     const { results } = await db
       .prepare(
-        `SELECT home_team_id, away_team_id, home_score, away_score, home_xg, away_xg, kickoff_utc
+        `SELECT home_team_id, away_team_id, home_score, away_score, home_xg, away_xg, tournament_id, source_event_id, kickoff_utc
          FROM matches
          WHERE status IN ('completed', 'finished')
            AND tournament_id != ?
@@ -112,7 +128,7 @@ export async function getTeamHistoricalFormSnapshot(
 ): Promise<TeamFormSnapshot | null> {
   const { results } = await db
     .prepare(
-      `SELECT home_team_id, away_team_id, home_score, away_score, home_xg, away_xg
+      `SELECT home_team_id, away_team_id, home_score, away_score, home_xg, away_xg, tournament_id, source_event_id
        FROM matches
        WHERE status = 'completed'
          AND (home_team_id = ? OR away_team_id = ?)
@@ -142,8 +158,9 @@ export function buildFormSnapshotFromRows(results: MatchRow[], teamId: string): 
     const isHome = m.home_team_id === teamId;
     const scored = isHome ? m.home_score : m.away_score;
     const conceded = isHome ? m.away_score : m.home_score;
-    const xgScored = isHome ? (m.home_xg ?? scored * 0.85) : (m.away_xg ?? scored * 0.85);
-    const xgConceded = isHome ? (m.away_xg ?? conceded * 0.85) : (m.home_xg ?? conceded * 0.85);
+    const estimate = needsClubEstimate(m);
+    const xgScored = estimate ? clubGoalEstimate(scored) : ((isHome ? m.home_xg : m.away_xg) ?? scored * 0.85);
+    const xgConceded = estimate ? clubGoalEstimate(conceded) : ((isHome ? m.away_xg : m.home_xg) ?? conceded * 0.85);
 
     gf += scored;
     ga += conceded;
