@@ -14,9 +14,11 @@ export default function ArticleAd() {
     const timer = setTimeout(() => controller.abort(), 3500);
     fetch('https://orangecloud.vn/api/ads/config?site=' + location.hostname, {
       signal, credentials: 'omit', referrerPolicy: 'no-referrer'
-    }).then(res => res.ok ? res.json() : null).then(config => {
+    }).then(res => res.ok ? res.json() : null).then(value => {
+      const config = value as { slot?: unknown } | null;
       clearTimeout(timer);
-      if (!/^\d{10}$/.test(config?.slot) || signal.aborted || !root.isConnected ||
+      const slot = config?.slot;
+      if (typeof slot !== "string" || !/^\d{10}$/.test(slot) || signal.aborted || !root.isConnected ||
           root.getBoundingClientRect().top <= innerHeight || root.clientWidth < 250) return;
       // Reserve space below the fold before requesting any ad. Never overlay the article.
       root.style.cssText = 'min-height:290px;margin:40px auto;max-width:970px;clear:both';
@@ -27,7 +29,7 @@ export default function ArticleAd() {
         unit.className = 'adsbygoogle';
         unit.style.display = 'block';
         unit.dataset.adClient = 'ca-pub-6538893349343636';
-        unit.dataset.adSlot = config.slot;
+        unit.dataset.adSlot = slot;
         unit.dataset.adFormat = 'horizontal';
         unit.dataset.fullWidthResponsive = 'true';
         root.replaceChildren(unit);
