@@ -168,6 +168,7 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
         .forEach((team,i) => { team.rank = i+1; });
     }
     if (candidates.length !== 1 || !t || clubs.has(t.id)) continue;
+    r.team.crestUrl ??= 'https://images.fotmob.com/image_resources/logo/teamlogo/' + t.id + '.png';
     clubs.set(t.id, r.team);
     ids.set(r.team.sourceId, t.id);
     compare(table, r.team.name, [r.played,r.won,r.drawn,r.lost,r.gf+'-'+r.ga,r.points].join(' '),
@@ -196,7 +197,7 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
   const other = useReference ? baseline : mapped;
   const selected = (useReference ? mapped : baseline).slice().sort((a,b) => b.goals - a.goals || a.playerName.localeCompare(b.playerName)).slice(0,12);
   const scoring = blank(selected.length);
-  const scorers = selected.map(r => {
+  const scorers: ParsedLeagueScorer[] = selected.map(r => {
     const hits = other.filter(p => samePlayer(p,r));
     const hit = hits.length === 1 ? hits[0] : undefined;
     if (hit) compare(scoring, r.playerName, r.goals, hit.goals);
