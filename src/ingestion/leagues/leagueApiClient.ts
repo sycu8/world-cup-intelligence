@@ -1,8 +1,9 @@
+import { applyScoringPage, completeGoals, withHistory } from './goalHistory';
 import { checkJ1History, officialScorer, reconcile, reference } from './reconcile';
 import { ASEAN_CHAMP_ID, CAF_CL_ID, V_LEAGUE_ID, type LeagueCatalogEntry } from '../../constants/leagues';
 import { logError } from '../../utils/logger';
 import {
-  parseEspnNews, parseEspnScoreboardEvents, parseEspnScoringPage, parseEspnStandings,
+  parseEspnNews, rankScorers, parseEspnScoreboardEvents, parseEspnScoringPage, parseEspnStandings,
   type ParsedLeagueStanding, type ParsedLeagueMatch, type ParsedLeagueScorer,
 } from './parseLeagueSources';
 import { parseVpfCalendar, parseVpfScorers, parseVpfStandings } from './vpf';
@@ -143,7 +144,7 @@ async function fetchCalendar(league: LeagueCatalogEntry) {
   return [...result.values()];
 }
 
-export async function loadRemoteLeague(league: LeagueCatalogEntry) {
+export async function loadRemoteLeague(league: LeagueCatalogEntry, db?: D1Database) {
   const slug = league.espnSlug;
   const vpf = league.id === V_LEAGUE_ID;
   const [matches, table, leaders, news, ref, official] = await Promise.all([
@@ -167,7 +168,35 @@ export async function loadRemoteLeague(league: LeagueCatalogEntry) {
     if (standings.length && !club) continue;
     scorers.push({ ...leader, teamName: club?.name ?? leader.teamName });
   }
-  const checked = reconcile(league, matches, standings, scorers, ref, official);
+  const history = db && slug && standings.length ? await withHistory(db, league, matches) : matches;
+  const evidence = matches.filter(m => completeGoals(m));
+  if (slug && db && standings.length) {
+    const missing = history.filter(m => m.status === 'completed' && !completeGoals(m) && !/prelim|qualif/i.test(m.stage));
+    const days = [...new Set(missing.map(m => m.kickoffUtc.slice(0,10)))].sort().reverse();
+    // Limit catch-up work and rotate past a permanently missing day.
+    const cursor = Math.floor(Date.now() / 900000) % Math.max(1,days.length);
+    for (const day of new Set([days[0], days[cursor]])) {
+      if (!day) continue;
+      const url = 'https://www.espn.com/soccer/scoreboard/_/league/' + slug + '/date/' + day.replace(/-/g, '');
+      evidence.push(...await read(url, html => applyScoringPage(pageContent(html)?.scoreboard, league, missing)));
+    }
+  }
+  const checked = reconcile(league, history, standings, scorers, ref, official);
   await checkJ1History(league, checked).catch(() => undefined);
-  return { matches, standings, ...checked, news, source: vpf ? 'vpf' as const : 'espn' as const };
+  // Preserve an official correction through a short profile outage only while
+  // the same player and the full event count continue to corroborate it.
+  if (db && league.slug === 'j1-league' && !checked.report.playerReview &&
+      checked.report.scoringBasis === 'ESPN (events)' && checked.report.scorers.conflicts.length) {
+    const previous = await db.prepare('SELECT report FROM league_checks WHERE tournament_id=? AND season=?')
+      .bind(league.id,league.season).first<{ report: string }>();
+    const review = previous?.report && JSON.parse(previous.report).playerReview;
+    const player = checked.scorers.find(p => p.sourcePlayerId === 'fm-1337764' && p.sourceTeamId === '7114');
+    if (review && player && review.name === player.playerName &&
+        checked.report.scorers.conflicts.includes(player.playerName + ' · ' + player.goals + ' / ' + review.goals)) {
+      player.goals = review.goals;
+      checked.scorers = rankScorers(checked.scorers);
+      checked.report.playerReview = review;
+    }
+  }
+  return { matches, evidence, standings, ...checked, news, source: vpf ? 'vpf' as const : 'espn' as const };
 }

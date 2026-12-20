@@ -1,3 +1,4 @@
+import { goalStatements } from './goalHistory';
 import { reference, worldCupCheck, type LeagueCheck } from './reconcile';
 import { buildTopScorersPayload } from '../../services/tournamentTopScorers';
 import type { AppEnv } from '../../env';
@@ -48,6 +49,7 @@ type Snapshot = {
   scorers: ParsedLeagueScorer[];
   scorerSource?: string;
   report?: LeagueCheck;
+  evidence?: ParsedLeagueMatch[];
 };
 
 /** A section and its timestamp commit together. Missing sections keep their last good snapshot. */
@@ -104,6 +106,7 @@ export async function saveSnapshot(env: AppEnv, league: LeagueCatalogEntry, data
     ).bind(league.id, now, JSON.stringify(rows)));
   }
   if (data.matches.length) stmts.push(stamp('matches'));
+  if (data.evidence?.length) stmts.push(...goalStatements(db, league, data.evidence));
   if (data.standings.length) {
     const rows = data.standings.map(r => [clubTeamId(league, r.team.sourceId), r.groupCode, r.rank,
       r.played, r.won, r.drawn, r.lost, r.gf, r.ga, r.gd, r.points]);
@@ -182,7 +185,7 @@ export async function syncLeague(env: AppEnv, league: LeagueCatalogEntry): Promi
   const payload = localDemo ? {
     matches: buildMockLeagueMatches(league), standings: buildMockLeagueStandings(league),
     scorers: buildMockLeagueScorers(league), news: buildMockLeagueNews(league), source: 'mock' as const,
-  } : await loadRemoteLeague(league);
+  } : await loadRemoteLeague(league, env.DB);
 
   // An aggregate page can lag the last match or cover a different stage. Never
   // replace an event-based or season-verified ranking with that weaker fallback.

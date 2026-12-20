@@ -1,3 +1,4 @@
+import { applyScoringPage, withHistory } from '../src/ingestion/leagues/goalHistory';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLeagueBySlug } from '../src/constants/leagues';
 import { eventTotals, reconcile, reference, worldCupCheck } from '../src/ingestion/leagues/reconcile';
@@ -40,6 +41,30 @@ describe('league reconciliation', () => {
     expect(data.report.matches).toEqual({ total: 1, compared: 1, conflicts: [] });
     expect(data.scorers).toEqual([]);
     expect(reconcile(caf, [game], [], [], ref).report.matches.compared).toBe(0);
+  });
+
+  it('uses a validated scorecard to count multiple goals, excluding own goals', () => {
+    const game = { ...match, sourceEventId: 'espn-1', goals: undefined, homeScore: 3 };
+    const competitors = [{ id: '83', isHome: true, score: 3, goals: [
+      { id: '1', name: 'Raphinha', clock: "1', 5'" }, { id: '2', name: 'Opponent', clock: "45'+1' OG" },
+    ] }, { id: '1', isHome: false, score: 0 }];
+    const page = { gmsByLeague: [{ league: { slug: 'esp.1' }, evts: [{ id: '1', completed: true, competitors }] }] };
+    expect(applyScoringPage(page, league, [{ ...game, awayScore: 1 }])).toEqual([]);
+    expect(applyScoringPage(page, league, [game])).toHaveLength(1);
+    expect(eventTotals([game], [standing])).toMatchObject([{ goals: 2 }]);
+  });
+
+  it('retains history for rolling feeds and invalidates goals on a changed score', async () => {
+    const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: [{
+      source_event_id: match.sourceEventId, kickoff_utc: match.kickoffUtc, stage: 'League',
+      home_team_id: 'team-liga-83', away_team_id: 'team-liga-1', home_name: 'Barcelona', away_name: 'Opponent',
+      home_score: 2, away_score: 0, goals: JSON.stringify(match.goals),
+    }] }) }) }) } as unknown as D1Database;
+    const prior = await withHistory(db, league, []);
+    expect(eventTotals(prior, [standing])[0]?.goals).toBe(1);
+    const changed = await withHistory(db, league, [{ ...match, homeScore: 1, goals: undefined }]);
+    expect(changed).toHaveLength(1);
+    expect(changed[0]?.goals).toBeUndefined();
   });
 
   it('requires complete match coverage and excludes shootouts, qualifiers and own goals', () => {
