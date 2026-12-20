@@ -48,6 +48,7 @@ type Snapshot = {
   standings: ParsedLeagueStanding[];
   scorers: ParsedLeagueScorer[];
   scorerSource?: string;
+  comparedPlayers?: Pick<ParsedLeagueScorer, 'sourcePlayerId' | 'playerName'>[];
   report?: LeagueCheck;
   evidence?: ParsedLeagueMatch[];
 };
@@ -140,10 +141,42 @@ export async function saveSnapshot(env: AppEnv, league: LeagueCatalogEntry, data
       logError('league source discrepancy', { league: league.slug, report: JSON.stringify(r) });
     }
     // Retain the timestamp and alerts from the last comparison during outages.
-    if (r.standings.compared || r.scorers.compared || r.matches.compared || r.official)
-      stmts.push(checkStatement(env, league, r));
+    if (r.standings.compared || r.scorers.compared || r.matches.compared || r.official) {
+      const report = await retainScorerAlerts(env, league, r, data.comparedPlayers ?? []);
+      stmts.push(checkStatement(env, league, report));
+    }
   }
   if (stmts.length) await db.batch(stmts);
+}
+
+// A successful table refresh says nothing about a missing scorer comparison.
+// Keep historical evidence separate from the current counts and timestamp.
+async function retainScorerAlerts(env: AppEnv, league: LeagueCatalogEntry, current: LeagueCheck, compared: NonNullable<Snapshot['comparedPlayers']>) {
+  const vpf = league.slug === 'v-league-1';
+  if (!vpf && (league.slug !== 'la-liga' || current.official)) return current;
+  const row = await env.DB.prepare('SELECT report FROM league_checks WHERE tournament_id=? AND season=?')
+    .bind(league.id, league.season).first<{ report: string }>();
+  if (!row) return current;
+  const previous: LeagueCheck = JSON.parse(row.report);
+  const pending = [...(previous.pendingScorerAlerts ?? [])];
+  const checkedAt = previous.checkedAt;
+  if (vpf) {
+    for (const [i, detail] of previous.scorers.conflicts.entries()) {
+      pending.push({ checkedAt, source: 'VPF / FotMob', detail, playerId: previous.scorerConflictIds?.[i] });
+    }
+  } else if (previous.official?.agrees === false) {
+    const { name, player, goals } = previous.official;
+    pending.push({ checkedAt, source: name, detail: player + ' · ' + goals });
+  }
+  // Only legacy rows lack provider IDs. A fully checked shorter list may
+  // still omit the disputed player, so require an actual match.
+  const unresolved = pending.filter(({ detail, playerId }) => {
+    if (!vpf) return true;
+    if (current.scorers.conflicts.includes(detail)) return false;
+    if (playerId) return !compared.some(p => p.sourcePlayerId === playerId);
+    return !compared.some(p => detail.startsWith(p.playerName + ' · ') || detail.startsWith(p.playerName + ' / '));
+  });
+  return unresolved.length ? { ...current, pendingScorerAlerts: unresolved } : current;
 }
 
 export function checkStatement(env: AppEnv, league: LeagueCatalogEntry, report: LeagueCheck) {

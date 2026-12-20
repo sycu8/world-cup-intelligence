@@ -23,6 +23,8 @@ export type Comparison = { total: number; compared: number; conflicts: string[] 
 export type LeagueCheck = {
   checkedAt: string; url: string; primary: string; scoringBasis: string;
   standings: Comparison; matches: Comparison; scorers: Comparison;
+  scorerConflictIds?: string[];
+  pendingScorerAlerts?: { checkedAt: string; source: string; detail: string; playerId?: string }[];
   qualifyingUrl?: string;
   photos?: Record<string, string>;
   playerReview?: { url: string; name: string; goals: number };
@@ -226,24 +228,35 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
   const other = useReference ? baseline : mapped;
   const selected = (useReference ? mapped : baseline).slice().sort((a,b) => b.goals - a.goals || a.playerName.localeCompare(b.playerName)).slice(0,12);
   const scoring = blank(selected.length);
+  const comparedPlayers: Pick<ParsedLeagueScorer, 'sourcePlayerId' | 'playerName'>[] = [];
+  const conflictIds: string[] = [];
   const scorers: ParsedLeagueScorer[] = selected.map(r => {
     const hits = other.filter(p => samePlayer(p,r));
     const hit = hits.length === 1 ? hits[0] : undefined;
-    if (hit) compare(scoring, r.playerName, r.goals, hit.goals);
+    if (hit) {
+      if (vpf) {
+        comparedPlayers.push({ sourcePlayerId: r.sourcePlayerId, playerName: r.playerName });
+        if (r.goals !== hit.goals) conflictIds.push(r.sourcePlayerId);
+      }
+      compare(scoring, r.playerName, r.goals, hit.goals);
+    }
     return { ...r, photoUrl: r.photoUrl ?? hit?.photoUrl };
   });
   if (selected[0] && other[0] && !scoring.conflicts.length &&
-      !selected.some(p => p.rank === 1 && other.some(q => q.rank === 1 && samePlayer(p,q) && p.goals === q.goals)))
+      !selected.some(p => p.rank === 1 && other.some(q => q.rank === 1 && samePlayer(p,q) && p.goals === q.goals))) {
+    if (vpf) conflictIds.push(selected[0].sourcePlayerId);
     scoring.conflicts.push(selected[0].playerName + ' / ' + other[0].playerName + ' · ' + selected[0].goals + ' / ' + other[0].goals);
+  }
   const report: LeagueCheck = {
     checkedAt: new Date().toISOString(), url: ref.url, primary: vpf ? 'VPF' : 'ESPN',
     scoringBasis: vpf ? 'VPF' : events.length ? 'ESPN (events)' : 'ESPN',
     standings: table, matches: results, scorers: scoring,
+    ...(conflictIds.length ? { scorerConflictIds: conflictIds } : {}),
     qualifyingUrl: caf ? qualifyingUrl : undefined,
     official: official && selected.length ? { ...official, agrees: selected.some(p =>
       p.rank === 1 && fold(p.playerName) === fold(official.player) && p.goals === official.goals) } : undefined,
   };
-  return { report, scorers, scorerSource: useReference ? 'fotmob' : events.length ? 'espn-events' : vpf ? 'vpf' : 'espn' };
+  return { report, scorers, comparedPlayers, scorerSource: useReference ? 'fotmob' : events.length ? 'espn-events' : vpf ? 'vpf' : 'espn' };
 }
 
 const countriesByFifaName: Record<string, string> = {
