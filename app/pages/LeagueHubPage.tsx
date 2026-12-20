@@ -80,7 +80,7 @@ function LeagueHub({ slug }: { slug: string }) {
     const date = time.toLocaleString(vi ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     return (
       <p className={'mt-3 text-xs ' + (stale ? 'text-yellow' : 'text-muted')}>
-        {feed.source === 'fotmob' ? 'FotMob' : feed.source.toUpperCase()} · {stale ? (vi ? 'Cập nhật chậm' : 'Delayed') : (vi ? 'Cập nhật' : 'Updated')}{' '}
+        {feed.source === 'fotmob' ? (section === 'scorers' && data.check?.playerReview ? 'FotMob · J.LEAGUE' : 'FotMob') : feed.source.toUpperCase()} · {stale ? (vi ? 'Cập nhật chậm' : 'Delayed') : (vi ? 'Cập nhật' : 'Updated')}{' '}
         <time dateTime={feed.updatedAt}>{date}</time>
       </p>
     );

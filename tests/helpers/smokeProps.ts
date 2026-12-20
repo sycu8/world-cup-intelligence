@@ -126,6 +126,15 @@ export const COMPONENT_PROPS: Record<string, Record<string, unknown>> = {
   },
   HomeUpcomingStrip: { matches: sampleScheduleMatches, probs: sampleMatchProbs },
   LeagueCard: { league: sampleLeagueCard },
+  LeagueMedia: { name: 'Barcelona' },
+  SourceCheck: {
+    check: {
+      primary: 'ESPN', scoringBasis: 'ESPN', checkedAt: '2026-12-20T00:00:00Z', url: 'https://www.fotmob.com/',
+      standings: { total: 20, compared: 20, conflicts: [] },
+      matches: { total: 155, compared: 155, conflicts: [] },
+      scorers: { total: 12, compared: 12, conflicts: ['Player · 10 / 9'] },
+    },
+  },
   LeagueTable: {
     rows: [
       {

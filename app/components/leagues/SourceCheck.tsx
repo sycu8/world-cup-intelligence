@@ -8,6 +8,7 @@ export function hasAlert(check: Report) {
 
 export function SourceCheck({ check, source }: { check: Report; source?: string }) {
   const vi = useI18n().mode === 'vi';
+  if (!check) return null;
   const alert = hasAlert(check);
   const labels = vi ? ['Đội bóng','Kết quả','Cầu thủ'] : ['Teams','Results','Players'];
   const sections = [check.standings,check.matches,check.scorers];
@@ -32,6 +33,10 @@ export function SourceCheck({ check, source }: { check: Report; source?: string 
         {' '}{i === 2 ? (source === 'fotmob' ? 'FotMob / ' + goals : goals + ' / FotMob') : check.primary + ' / FotMob'}
         {c.conflicts.map((line,j) => <p className="text-yellow" key={j}>{line}</p>)}
       </div>)}
+      {check.playerReview && <p>
+        <a className="underline" href={check.playerReview.url} rel="noreferrer" target="_blank">J.LEAGUE</a>
+        {' · '}{check.playerReview.name} · {check.playerReview.goals} {vi ? 'bàn' : 'goals'}
+      </p>}
       {official && <p className={official.agrees ? '' : 'text-yellow'}>
         <a href={official.url} target="_blank" rel="noreferrer" className="underline">{official.name}</a>
         {' · '}{official.player} · {official.goals} {vi ? 'bàn' : 'goals'}

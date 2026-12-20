@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export function LeagueMedia({ src, name, portrait = false }: { src?: string | null; name: string; portrait?: boolean }) {
+export function LeagueMedia({ src, name = '', portrait = false }: { src?: string | null; name: string; portrait?: boolean }) {
   const [failed, setFailed] = useState<string>();
   const valid = src && src !== failed && /^https:\/\/(a\.espncdn\.com|vpf\.vn|images\.fotmob\.com)\//.test(src);
   const size = portrait ? 'h-10 w-10' : 'h-6 w-6';

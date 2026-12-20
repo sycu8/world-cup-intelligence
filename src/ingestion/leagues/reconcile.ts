@@ -24,6 +24,7 @@ export type LeagueCheck = {
   checkedAt: string; url: string; primary: string; scoringBasis: string;
   standings: Comparison; matches: Comparison; scorers: Comparison;
   photos?: Record<string, string>;
+  playerReview?: { url: string; name: string; goals: number };
   official?: { name: string; url: string; player: string; goals: number; agrees: boolean };
 };
 
@@ -243,4 +244,30 @@ export function worldCupCheck(ref: Reference,
   }
   return { primary: 'FIFA', scoringBasis: 'FIFA', url: ref.url, scorers, matches, standings: blank(0),
     photos, checkedAt: new Date().toISOString() };
+}
+
+// J1's aggregate pages can lag the official player log. Bind to the verified
+// cross-provider identity, season, division and club, then recompute the ranks.
+export async function checkJ1History(league: LeagueCatalogEntry, data: ReturnType<typeof reconcile>) {
+  if (league.slug !== 'j1-league' || league.season !== '2026-2027') return;
+  const row = data.scorers.find(p => p.sourceTeamId === '7114' && p.sourcePlayerId === 'fm-1337764');
+  if (!row) return;
+  const url = 'https://www.jleague.jp/player/1636237/';
+  const html = (await get(url)).replace(/\\"/g, '"');
+  if (!html.includes('鈴木 章斗') || !html.includes('サンフレッチェ広島')) return;
+  const raw = html.match(/"playerHistory":(\[.*?\])/)?.[1];
+  if (!raw) return;
+  type Entry = { gameKindId: number; id: string; date: string; team: string; goals: number };
+  const games = (JSON.parse(raw) as Entry[]).filter(m => m.gameKindId === 2 && m.team === '広島' &&
+    m.date >= '26/07/01' && m.date < '27/07/01');
+  if (!games.length || games.some(m => !Number.isSafeInteger(m.goals) || m.goals < 0) ||
+      new Set(games.map(m => m.id)).size !== games.length) return;
+  const goals = games.reduce((sum, m) => sum + m.goals, 0);
+  const review = { url, name: row.playerName, goals };
+  if (goals === row.goals) data.report.playerReview = review;
+  // Only promote an official correction if independently supported by ESPN.
+  if (!data.report.scorers.conflicts.includes(row.playerName + ' · ' + row.goals + ' / ' + goals)) return;
+  data.report.playerReview = review;
+  row.goals = goals;
+  data.scorers = rankScorers(data.scorers);
 }

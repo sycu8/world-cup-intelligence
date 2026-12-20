@@ -1,4 +1,4 @@
-import { officialScorer, reconcile, reference } from './reconcile';
+import { checkJ1History, officialScorer, reconcile, reference } from './reconcile';
 import { ASEAN_CHAMP_ID, CAF_CL_ID, V_LEAGUE_ID, type LeagueCatalogEntry } from '../../constants/leagues';
 import { logError } from '../../utils/logger';
 import {
@@ -168,5 +168,6 @@ export async function loadRemoteLeague(league: LeagueCatalogEntry) {
     scorers.push({ ...leader, teamName: club?.name ?? leader.teamName });
   }
   const checked = reconcile(league, matches, standings, scorers, ref, official);
+  await checkJ1History(league, checked).catch(() => undefined);
   return { matches, standings, ...checked, news, source: vpf ? 'vpf' as const : 'espn' as const };
 }
