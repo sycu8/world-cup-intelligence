@@ -11,7 +11,7 @@ import {
   type LeagueCatalogEntry,
 } from '../../constants/leagues';
 import { nowIso } from '../../utils/time';
-import { logError, logInfo } from '../../utils/logger';
+import { logError, logInfo, summarizeError } from '../../utils/logger';
 import { publishNewsArticle } from '../../services/newsPublish';
 import { recomputeMatchProbability } from '../../services/recomputeMatch';
 import {
@@ -179,13 +179,21 @@ async function persistNews(
   return inserted;
 }
 
+// Keep the most recent failure available to operators even when trace sampling is off.
+async function recordFailure(env: AppEnv, league: LeagueCatalogEntry, stage: string, error: unknown) {
+  const failure = { at: nowIso(), league: league.slug, stage, error: summarizeError(error) };
+  logError('league sync failed', failure);
+  await env.KV?.put('meta:league_failure:' + league.slug, JSON.stringify(failure),
+    { expirationTtl: 86400 }).catch(() => undefined);
+}
+
 export async function syncLeague(env: AppEnv, league: LeagueCatalogEntry): Promise<LeagueSyncResult> {
   const cfg = parseEnv(env);
   const localDemo = cfg.mockSources && ['development', 'local', 'test'].includes(cfg.environment);
   const payload = localDemo ? {
     matches: buildMockLeagueMatches(league), standings: buildMockLeagueStandings(league),
     scorers: buildMockLeagueScorers(league), news: buildMockLeagueNews(league), source: 'mock' as const,
-  } : await loadRemoteLeague(league, env.DB);
+  } : await loadRemoteLeague(league, env.DB, error => recordFailure(env, league, 'history', error));
 
   // An aggregate page can lag the last match or cover a different stage. Never
   // replace an event-based or season-verified ranking with that weaker fallback.
@@ -198,7 +206,13 @@ export async function syncLeague(env: AppEnv, league: LeagueCatalogEntry): Promi
       delete payload.report.official;
     }
   }
-  await saveSnapshot(env, league, payload);
+  // Keep the last verified ranking and comparison when D1 history is unavailable.
+  if ('historyFailed' in payload && payload.historyFailed) {
+    payload.scorers = [];
+    await saveSnapshot(env, league, { ...payload, evidence: [], report: undefined });
+  } else {
+    await saveSnapshot(env, league, payload);
+  }
   const matchesUpserted = payload.matches.length;
   const standingsUpserted = payload.standings.length;
   const scorersUpserted = payload.scorers.length;
@@ -280,7 +294,7 @@ export async function syncAllClubLeagues(
     try {
       results.push(await syncLeague(env, league));
     } catch (error) {
-      logError('league sync failed', { league: league.slug, error: String(error) });
+      await recordFailure(env, league, 'sync', error);
       results.push({
         leagueId: league.id,
         matchesUpserted: 0,

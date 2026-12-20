@@ -144,7 +144,16 @@ async function fetchCalendar(league: LeagueCatalogEntry) {
   return [...result.values()];
 }
 
-export async function loadRemoteLeague(league: LeagueCatalogEntry, db?: D1Database) {
+export function catchUpDays(missing: ParsedLeagueMatch[]) {
+  const days = [...new Set(missing.map(m => m.kickoffUtc.slice(0, 10)))].sort().reverse();
+  if (days.length <= 2) return days;
+  // Keep the newest day, rotate among older gaps every 15 minutes.
+  const cursor = 1 + Math.floor(Date.now() / 900000) % (days.length - 1);
+  return [days[0]!, days[cursor]!];
+}
+
+export async function loadRemoteLeague(league: LeagueCatalogEntry, db?: D1Database,
+  onHistoryError?: (error: unknown) => Promise<void>) {
   const slug = league.espnSlug;
   const vpf = league.id === V_LEAGUE_ID;
   const [matches, table, leaders, news, ref, official] = await Promise.all([
@@ -168,15 +177,19 @@ export async function loadRemoteLeague(league: LeagueCatalogEntry, db?: D1Databa
     if (standings.length && !club) continue;
     scorers.push({ ...leader, teamName: club?.name ?? leader.teamName });
   }
-  const history = db && slug && standings.length ? await withHistory(db, league, matches) : matches;
+  // Only persist newly fetched evidence. Cached rows are read-only.
   const evidence = matches.filter(m => completeGoals(m));
+  let history = matches;
+  let historyFailed = false;
   if (slug && db && standings.length) {
+    try {
+      history = await withHistory(db, league, matches);
+    } catch (error) {
+      historyFailed = true;
+      await onHistoryError?.(error);
+    }
     const missing = history.filter(m => m.status === 'completed' && !completeGoals(m) && !/prelim|qualif/i.test(m.stage));
-    const days = [...new Set(missing.map(m => m.kickoffUtc.slice(0,10)))].sort().reverse();
-    // Limit catch-up work and rotate past a permanently missing day.
-    const cursor = Math.floor(Date.now() / 900000) % Math.max(1,days.length);
-    for (const day of new Set([days[0], days[cursor]])) {
-      if (!day) continue;
+    for (const day of catchUpDays(missing)) {
       const url = 'https://www.espn.com/soccer/scoreboard/_/league/' + slug + '/date/' + day.replace(/-/g, '');
       evidence.push(...await read(url, html => applyScoringPage(pageContent(html)?.scoreboard, league, missing)));
     }
@@ -198,5 +211,5 @@ export async function loadRemoteLeague(league: LeagueCatalogEntry, db?: D1Databa
       checked.report.playerReview = review;
     }
   }
-  return { matches, evidence, standings, ...checked, news, source: vpf ? 'vpf' as const : 'espn' as const };
+  return { matches, evidence, standings, ...checked, historyFailed, news, source: vpf ? 'vpf' as const : 'espn' as const };
 }
