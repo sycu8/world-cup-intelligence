@@ -55,6 +55,7 @@ function fullOutputToResult(
     minute,
     second: 0,
     modelVersion: full.modelVersion,
+    formImpact: full.formImpact,
     inputHash: full.inputHash,
     homeWinProb: full.homeWinProb,
     drawProb: full.drawProb,

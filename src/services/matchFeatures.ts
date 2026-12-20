@@ -1,3 +1,4 @@
+import { loadRosterForm } from './rosterForm';
 import type { MatchRow, TeamRow } from '../db/schema';
 import type { LineupFeatures, MatchFeatureInput, TeamFeatures } from '../models/probability/types';
 import type { AppEnv } from '../env';
@@ -227,7 +228,7 @@ export async function buildMatchFeaturesWithForm(
 ): Promise<MatchFeatureInput> {
   const formAsOf = options?.pointInTimeForm ? options.asOfKickoffUtc : undefined;
   const groupAsOf = options?.pointInTimeGroupPressure ? options.asOfKickoffUtc : undefined;
-  const [homeForm, awayForm, homeLineup, awayLineup, staff, liveMatchStats, h2hMeetings, groupPointsPressure] =
+  const [homeForm, awayForm, homeLineup, awayLineup, staff, liveMatchStats, h2hMeetings, groupPointsPressure, rosterForm] =
     await Promise.all([
     getTeamFormSnapshot(env.DB, home.id, 6, match.tournament_id, formAsOf),
     getTeamFormSnapshot(env.DB, away.id, 6, match.tournament_id, formAsOf),
@@ -245,6 +246,7 @@ export async function buildMatchFeaturesWithForm(
     loadLiveMatchStats(env.DB, match),
     getWorldCupHeadToHeadBetween(env, home.id, away.id, match.id),
     loadGroupPointsPressure(env.DB, match, groupAsOf),
+    loadRosterForm(env.DB, match, options?.asOfKickoffUtc),
   ]);
 
   const features = buildMatchFeatures(match, home, away, tournamentYear, {
@@ -252,6 +254,7 @@ export async function buildMatchFeaturesWithForm(
     away: awayForm,
   });
 
+  if (rosterForm) features.rosterForm = rosterForm;
   if (homeLineup) features.homeLineup = homeLineup;
   if (awayLineup) features.awayLineup = awayLineup;
   if (staff.homeCoach) features.homeCoach = staff.homeCoach;

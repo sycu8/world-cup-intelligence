@@ -81,3 +81,31 @@ export async function playerLeaders(db: D1Database, league: LeagueCatalogEntry) 
 }
 export type PlayerForm = Awaited<ReturnType<typeof playerForm>>;
 export type PlayerLeaders = Awaited<ReturnType<typeof playerLeaders>>;
+
+export type PlayerOption = { id: string; name: string; club: string };
+
+export async function comparisonPlayers(db: D1Database, league: LeagueCatalogEntry) {
+  if (league.format === 'world_cup') {
+    return (await db.prepare(`SELECT DISTINCT p.id,p.name,t.name club
+      FROM lineups l JOIN lineup_players lp ON lp.lineup_id=l.id
+      JOIN matches m ON m.id=l.match_id JOIN players p ON p.id=lp.player_id JOIN teams t ON t.id=l.team_id
+      WHERE m.tournament_id=? AND ${completed} AND l.is_official=1 AND lp.is_starter=1
+      ORDER BY p.name,p.id`).bind(league.id).all<PlayerOption>()).results ?? [];
+  }
+  // Keep public scorer links canonical when match sheets use another provider.
+  return (await db.prepare(`WITH ranked AS (
+      SELECT s.player_id id,s.player_name name,s.team_name club,s.appearance_id alias
+      FROM league_scorers s JOIN league_sync_state ss ON ss.tournament_id=s.tournament_id
+      WHERE s.tournament_id=? AND ss.section='scorers' AND ss.season=?
+    ), roster AS (
+      SELECT p.id,p.name,GROUP_CONCAT(DISTINCT t.name) club
+      FROM league_appearances a JOIN players p ON p.id=a.player_id JOIN teams t ON t.id=a.team_id
+      JOIN matches m ON m.id=a.match_id JOIN league_game_reports r ON r.match_id=m.id
+      WHERE m.tournament_id=? AND ${valid} AND ${completed}
+      GROUP BY p.id,p.name
+    )
+    SELECT id,name,club FROM ranked UNION ALL
+    SELECT id,name,club FROM roster WHERE NOT EXISTS (
+      SELECT 1 FROM ranked WHERE id=roster.id OR alias=roster.id
+    ) ORDER BY name,id`).bind(league.id,league.season,league.id,league.season).all<PlayerOption>()).results ?? [];
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { FormGame, PlayerForm } from '../../src/services/playerForm';
+import { PlayerComparison } from '../components/leagues/PlayerComparison';
 import { LeagueMedia } from '../components/leagues/LeagueMedia';
 import { api, type PlayerSummary } from '../lib/api';
 import { useI18n } from '../lib/i18n/I18nContext';
@@ -73,6 +74,7 @@ function Profile({ id }: { id: string }) {
         <span className="ml-2 text-xs text-muted">{scorer.source.toUpperCase()}</span>
       </div>}
     </header>}
+    {player && form?.league && <PlayerComparison player={player} form={form} vi={vi} />}
     {form && <section className="panel space-y-4">
       <h2 className="font-heading text-xl font-bold">{form.startsOnly ?
         (vi ? '5 trận đá chính gần nhất đã xác nhận' : 'Last 5 confirmed starts') :

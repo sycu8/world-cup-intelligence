@@ -1,3 +1,4 @@
+import { formImpact } from './rosterForm';
 import type { MatchFeatureInput, ProbabilityResult } from './types';
 import { sha256Hex } from '../../utils/hash';
 import { nowIso } from '../../utils/time';
@@ -58,6 +59,7 @@ export async function computeProbability(
       ? { home: 1, away: 1, drawInflationAdjust: 0 }
       : groupPointsPressureModifier(input.groupPointsPressure, calibration);
 
+  const impact = mode === 'v5' ? formImpact(input.rosterForm, input.minute) : undefined;
   let lambdaHome: number;
   let lambdaAway: number;
 
@@ -114,7 +116,7 @@ export async function computeProbability(
         coaches.home *
         official.home *
         h2h.home *
-        pointsPressure.home,
+        pointsPressure.home * (1 + (impact?.homePct ?? 0) / 100),
     );
 
     lambdaAway = clampLambda(
@@ -131,7 +133,7 @@ export async function computeProbability(
         coaches.away *
         official.away *
         h2h.away *
-        pointsPressure.away,
+        pointsPressure.away * (1 + (impact?.awayPct ?? 0) / 100),
     );
   }
 
@@ -156,14 +158,16 @@ export async function computeProbability(
 
   const confidence = computeModelConfidence(input);
 
-  const inputHash = await sha256Hex(JSON.stringify({ input, lambdaHome, lambdaAway, calibration }));
+  const hashed = impact || !input.rosterForm ? input : { ...input, rosterForm: undefined };
+  const inputHash = await sha256Hex(JSON.stringify({ input: hashed, lambdaHome, lambdaAway, calibration }));
 
   return {
     matchId: input.matchId,
     timestamp: nowIso(),
     minute: input.minute,
     second: input.second,
-    modelVersion: mode === 'v4' ? MODEL_VERSION_V4 : MODEL_VERSION,
+    modelVersion: mode === 'v4' ? MODEL_VERSION_V4 : impact ? MODEL_VERSION + '+player-form-v1' : MODEL_VERSION,
+    ...(impact && { formImpact: impact }),
     inputHash,
     homeWinProb: wdl.homeWin,
     drawProb: wdl.draw,

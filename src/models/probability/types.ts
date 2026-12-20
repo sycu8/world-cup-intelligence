@@ -72,6 +72,7 @@ export type RefereeFeatures = {
 };
 
 export type MatchFeatureInput = {
+  rosterForm?: import('./rosterForm').RosterForm;
   matchId: string;
   tournamentYear: number;
   stage: string;
@@ -104,6 +105,7 @@ export type MatchFeatureInput = {
 export type IntervalKey = '15' | '30' | '45' | '60' | '75' | '90';
 
 export type ProbabilityResult = {
+  formImpact?: import('./rosterForm').FormImpact;
   matchId: string;
   timestamp: string;
   minute: number;

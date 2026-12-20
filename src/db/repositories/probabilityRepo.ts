@@ -2,6 +2,10 @@ import type { ProbabilitySnapshotRow } from '../schema';
 import type { ProbabilityResult } from '../../models/probability/types';
 import { newId } from '../../utils/ids';
 
+// Snapshot IDs are random UUIDs. Use the match/time index for both views,
+// breaking ties within a second by insertion order.
+const latestOrder = 'minute DESC, second DESC, created_at DESC, rowid DESC';
+
 export async function listLatestSnapshotsForTournament(
   db: D1Database,
   tournamentId: string,
@@ -19,13 +23,11 @@ export async function listLatestSnapshotsForTournament(
       `SELECT ps.match_id AS matchId, ps.home_win_prob AS homeWinProb,
               ps.draw_prob AS drawProb, ps.away_win_prob AS awayWinProb,
               ps.most_likely_score AS mostLikelyScore
-       FROM probability_snapshots ps
-       INNER JOIN (
-         SELECT match_id, MAX(id) AS latest_id
-         FROM probability_snapshots
-         WHERE match_id IN (SELECT id FROM matches WHERE tournament_id = ?)
-         GROUP BY match_id
-       ) latest ON latest.latest_id = ps.id`,
+       FROM matches m JOIN probability_snapshots ps ON ps.rowid = (
+         SELECT rowid FROM probability_snapshots WHERE match_id=m.id
+         ORDER BY ${latestOrder} LIMIT 1
+       )
+       WHERE m.tournament_id = ?`,
     )
     .bind(tournamentId)
     .all<{
@@ -44,7 +46,7 @@ export async function getLatestSnapshot(
 ): Promise<ProbabilitySnapshotRow | null> {
   return db
     .prepare(
-      'SELECT * FROM probability_snapshots WHERE match_id = ? ORDER BY minute DESC, second DESC LIMIT 1',
+      `SELECT * FROM probability_snapshots WHERE match_id = ? ORDER BY ${latestOrder} LIMIT 1`,
     )
     .bind(matchId)
     .first<ProbabilitySnapshotRow>();
@@ -111,6 +113,7 @@ export async function saveSnapshot(db: D1Database, result: ProbabilityResult, r2
       result.inputHash,
       r2Key ?? null,
       JSON.stringify({
+        formImpact: result.formImpact,
         topPositiveFactors: result.topPositiveFactors,
         topNegativeFactors: result.topNegativeFactors,
       }),

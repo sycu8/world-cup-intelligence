@@ -4,6 +4,7 @@ import { resolveMatchRef } from '../services/matchRef';
 import * as teamsRepo from '../db/repositories/teamsRepo';
 import * as probabilityRepo from '../db/repositories/probabilityRepo';
 import * as tournamentsRepo from '../db/repositories/tournamentsRepo';
+import type { FormImpact } from '../models/probability/rosterForm';
 import { computeProbability } from '../models/probability/engine';
 import { buildMatchFeaturesWithForm } from '../services/matchFeatures';
 import { getCachedBriefing, fallbackBriefing } from '../ai/tacticalBriefing';
@@ -66,6 +67,17 @@ function parseExplanationDrivers(json: string | null): string[] {
   }
 }
 
+function storedImpact(json: string | null): FormImpact | undefined {
+  if (!json) return;
+  try {
+    const impact = JSON.parse(json)?.formImpact as FormImpact | undefined;
+    if (impact && Number.isFinite(impact.homePct) && Number.isFinite(impact.awayPct) &&
+        impact.home?.regulars && impact.away?.regulars && impact.games) return impact;
+  } catch {
+    return;
+  }
+}
+
 function enrichProbabilityPayload(
   data: Record<string, unknown> & {
     scorelineDistribution?: Record<string, number>;
@@ -116,6 +128,7 @@ async function resolveProbability(
             intervalDistribution: parseIntervalJson(snap.interval_json)!,
             confidence: snap.confidence,
             modelVersion: snap.model_version,
+            formImpact: storedImpact(snap.explanation_json),
             updatedAt: snap.created_at ?? null,
             topScorelines: topScorelinesFromDistribution(parseDistributionJson(snap.scoreline_json)),
             drivers: parseExplanationDrivers(snap.explanation_json),
