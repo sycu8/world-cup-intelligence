@@ -234,7 +234,9 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
     live,
     upcoming,
     results,
-    matchProbabilities: probsPayload.data,
+    matchProbabilities: Object.fromEntries(matches
+      .filter(match => probsPayload.data[match.id])
+      .map(match => [match.id, probsPayload.data[match.id]])),
     news,
     topScorers: (feeds.scorers ? scorersResult.results ?? [] : []).map((row, index) => ({
       rank: row.rank ?? index + 1,

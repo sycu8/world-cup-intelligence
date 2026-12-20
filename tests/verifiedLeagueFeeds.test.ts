@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getLeagueBySlug } from '../src/constants/leagues';
 import { parseEspnLeaders, parseEspnScoringPage } from '../src/ingestion/leagues/parseLeagueSources';
-import { espnMatches, validTable } from '../src/ingestion/leagues/leagueApiClient';
+import { espnMatches, validTable, standingsPage, schedulePage } from '../src/ingestion/leagues/leagueApiClient';
 import { parseVpfScorers } from '../src/ingestion/leagues/vpf';
 import { syncLeague } from '../src/ingestion/leagues/syncLeagues';
 import { createMockEnv } from './helpers/mockEnv';
@@ -46,6 +46,29 @@ describe('verified league feeds', () => {
       { ...event, id: '1', season: { year: 2025 } }, { ...event, id: '2', season: { year: 2026 } },
     ] });
     expect(espnMatches(body, league).map(m => m.sourceEventId)).toEqual(['espn-2']);
+  });
+
+  it('recovers the same team and event IDs from ESPN pages when JSON is unavailable', () => {
+    const content = {
+      standings: { currentSeason: { year: 2026 }, groups: {
+        headers: { points: { i: 1 }, rank: { i: 0 } },
+        groups: [{ name: 'League', standings: [{ team: { id: '83', displayName: 'Barcelona' }, stats: ['1', '51'] }] }],
+      } },
+      schedule: { currentSeason: { year: 2026 }, leagueSlug: 'esp.1', events: { '20261219': [{
+        id: '123', date: '2026-12-19T20:00Z', season: { year: 2026 }, completed: true,
+        status: { state: 'post', detail: 'FT' }, competitors: [
+          { isHome: false, id: '1', displayName: 'Away', score: 0 },
+          { isHome: true, id: '83', displayName: 'Barcelona', score: 3 },
+        ],
+      }] } },
+    };
+    const page = '<link href="/soccer/standings/_/league/esp.1/season/2026">' +
+      "<script>window['__espnfitt__']=" + JSON.stringify({ page: { content } }) + ';</script>';
+    expect(standingsPage(page, league)).toMatchObject([{ team: { sourceId: '83' }, points: 51 }]);
+    expect(schedulePage(page, league)).toMatchObject([{
+      sourceEventId: 'espn-123', home: { sourceId: '83' }, status: 'completed', homeScore: 3, awayScore: 0,
+    }]);
+    expect(schedulePage(page, getLeagueBySlug('j1-league')!)).toEqual([]);
   });
 
   it('isolates V.League 1 from the second division on the same page', () => {

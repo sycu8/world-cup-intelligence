@@ -11,11 +11,11 @@ const ESPN_V2 = 'https://site.api.espn.com/apis/v2/sports/soccer';
 const VPF = 'https://vpf.vn/';
 const VPF_SEASON = VPF + 'season/v-league-2027/';
 
-async function read<T>(url: string, parse: (body: string) => T[]): Promise<T[]> {
+async function read<T>(url: string, parse: (body: string) => T[], timeout = 12_000): Promise<T[]> {
   try {
     const response = await fetch(url, {
       headers: { 'User-Agent': 'PitchIntel/1.0 (+https://pitchintel.orangecloud.vn)' },
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     return parse(await response.text());
@@ -53,6 +53,65 @@ export function espnMatches(body: string, league: LeagueCatalogEntry): ParsedLea
     .map(m => ({ ...m, sourceEventId: 'espn-' + m.sourceEventId }));
 }
 
+// The JSON endpoints can be unavailable from Workers while ESPN's public
+// pages still serve structured data. Reuse the same validation and event IDs.
+function pageContent(html: string) {
+  const state = html.split("window['__espnfitt__']=")[1]?.split('</script>')[0]?.trim().replace(/;$/, '');
+  return state ? JSON.parse(state).page.content : null;
+}
+
+export function standingsPage(html: string, league: LeagueCatalogEntry) {
+  if (!html.includes('/soccer/standings/_/league/' + league.espnSlug + '/season/' + league.year + '"')) return [];
+  const table = pageContent(html)?.standings;
+  if (table?.currentSeason?.year !== league.year || !table.groups?.headers) return [];
+  const headers = Object.entries(table.groups.headers as Record<string, { i: number }>);
+  type Entry = { team: { id: string; displayName: string; logo?: string }; stats: string[] };
+  const children = table.groups.groups.map((group: { name: string; standings: Entry[] }) => ({
+    name: group.name,
+    standings: {
+      entries: group.standings.map(({ team, stats }) => ({
+        team: { ...team, logos: [{ href: team.logo }] },
+        stats: headers.map(([name, header]) => ({ name, value: stats[header.i] })),
+      })),
+    },
+  }));
+  return parseEspnStandings({ children });
+}
+
+export function schedulePage(html: string, league: LeagueCatalogEntry) {
+  const schedule = pageContent(html)?.schedule;
+  if (!schedule || schedule.leagueSlug !== league.espnSlug || schedule.currentSeason?.year !== league.year) return [];
+  type Side = { isHome: boolean; id: string; displayName: string; score?: number };
+  type Game = {
+    id: string; date: string; completed: boolean; season: { year: number; slug: string };
+    competitors: Side[]; status: { state: string; detail: string; id: string };
+  };
+  const games = Object.values(schedule.events as Record<string, Game[]>).flat();
+  const events = games.filter(game => game.status && game.competitors?.length === 2).map(game => ({
+    id: game.id, date: game.date, season: game.season,
+    competitions: [{
+      competitors: game.competitors.map(side => ({
+        team: side, homeAway: side.isHome ? 'home' : 'away', score: side.score,
+      })),
+      status: { type: { ...game.status, completed: game.completed,
+        name: game.status.id === '6' || (game.status.state === 'post' && !game.completed)
+          ? 'postponed' : game.status.detail } },
+    }],
+  }));
+  return espnMatches(JSON.stringify({ leagues: [{ slug: league.espnSlug }], events }), league);
+}
+
+async function fetchTable(league: LeagueCatalogEntry) {
+  const path = league.espnSlug + '/standings?season=' + league.year;
+  const rows = await read(ESPN_V2 + '/' + path, s => {
+    const data = JSON.parse(s);
+    return data.season?.year === league.year && s.includes('/league/' + league.espnSlug + '"') ? parseEspnStandings(data) : [];
+  });
+  if (validTable(league, rows)) return rows;
+  return read('https://www.espn.com/soccer/standings/_/league/' + league.espnSlug + '/season/' + league.year,
+    html => standingsPage(html, league));
+}
+
 async function fetchCalendar(league: LeagueCatalogEntry) {
   const now = new Date();
   const dates = [String(league.year)];
@@ -62,8 +121,22 @@ async function fetchCalendar(league: LeagueCatalogEntry) {
   const result = new Map<string, ParsedLeagueMatch>();
   for (const date of dates) {
     const url = ESPN_SITE + '/' + league.espnSlug + '/scoreboard?dates=' + date + '&limit=500';
-    const matches = await read(url, s => espnMatches(s, league));
+    let matches = await read(url, s => espnMatches(s, league), 5_000);
+    if (!matches.length) {
+      matches = await read(url.replace('site.api.espn.com', 'site.web.api.espn.com'),
+        s => espnMatches(s, league), 5_000);
+    }
     for (const m of matches) result.set(m.sourceEventId, m);
+  }
+  // Fetch the current match window even if only the next calendar year was returned.
+  const today = new Date();
+  const current = today.toISOString().slice(0, 10);
+  const finishedCup = league.id === ASEAN_CHAMP_ID && current > '2026-08-26';
+  if (!result.size || (!finishedCup && ![...result.values()].some(m => m.kickoffUtc.startsWith(current)))) {
+    const date = finishedCup ? '20260826' : current.replace(/-/g, '');
+    const url = 'https://www.espn.com/soccer/schedule/_/league/' + league.espnSlug + '/date/' + date;
+    const rows = await read(url, html => schedulePage(html, league));
+    for (const m of rows) if (!result.has(m.sourceEventId)) result.set(m.sourceEventId, m);
   }
   return [...result.values()];
 }
@@ -73,10 +146,7 @@ export async function loadRemoteLeague(league: LeagueCatalogEntry) {
   const vpf = league.id === V_LEAGUE_ID;
   const [matches, table, leaders, news] = await Promise.all([
     vpf ? read(VPF_SEASON + '?action=calendar&pagejs=1', parseVpfCalendar) : fetchCalendar(league),
-    vpf ? read(VPF_SEASON, parseVpfStandings) : read(ESPN_V2 + '/' + slug + '/standings?season=' + league.year, s => {
-      const data = JSON.parse(s);
-      return data.season?.year === league.year && s.includes('/league/' + slug + '"') ? parseEspnStandings(data) : [];
-    }),
+    vpf ? read(VPF_SEASON, parseVpfStandings) : fetchTable(league),
     vpf ? read(VPF, parseVpfScorers) : read('https://www.espn.com/soccer/stats/_/league/' + slug + '/season/' + league.year,
       s => parseEspnScoringPage(s, slug!, league.year)),
     vpf ? [] : read(ESPN_SITE + '/' + slug + '/news', s => parseEspnNews(JSON.parse(s))),
