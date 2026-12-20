@@ -101,6 +101,7 @@ export const MODEL_JOB_MAX_AGE_MS: Record<string, number> = {
   LIVE_RECOMPUTE: 10 * 60_000,
   SCENARIO_RECOMPUTE: 10 * 60_000,
   recompute: 30 * 60_000,
+  club_forecasts: 6 * 60 * 60_000,
   recompute_all: 30 * 60_000,
   PRE_MATCH_RECOMPUTE: 60 * 60_000,
   SCENARIO_GENERATE: 60 * 60_000,
@@ -118,7 +119,7 @@ export function modelMessageTimeoutMs(type: string): number {
 
 export function modelJobPriority(type: string): number {
   if (type === 'ai_briefing') return 0;
-  if (type === 'recompute_wc2026_bulk') return 2;
+  if (type === 'recompute_wc2026_bulk' || type === 'club_forecasts') return 2;
   return 1;
 }
 

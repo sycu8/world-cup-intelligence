@@ -48,3 +48,42 @@ describe('probability engine', () => {
     expect(r.confidence).toBeLessThanOrEqual(0.96);
   });
 });
+
+describe('player form prior', () => {
+  const form = { games: 5, includesAssists: true, home: { regulars: 9, trend: 5 }, away: { regulars: 8, trend: -2 } };
+  it('moves xG, score distribution and WDL together with a small symmetric cap', async () => {
+    const base = await computeProbability(input);
+    const r = await computeProbability({ ...input, rosterForm: form });
+    expect(r.modelVersion).toContain('+player-form-v1');
+    expect(r.expectedHomeGoals).toBeCloseTo(base.expectedHomeGoals * 1.04);
+    expect(r.expectedAwayGoals).toBeCloseTo(base.expectedAwayGoals * 0.96);
+    expect(r.confidence).toBe(base.confidence);
+    expect(r.homeWinProb).toBeGreaterThan(base.homeWinProb);
+    expect(r.awayWinProb).toBeLessThan(base.awayWinProb);
+    expect(r.inputHash).not.toBe(base.inputHash);
+    expect(r.homeWinProb + r.drawProb + r.awayWinProb).toBeCloseTo(1, 8);
+    expect(Object.values(r.scorelineDistribution).reduce((a,b) => a + b, 0)).toBeCloseTo(1, 8);
+    const reversed = await computeProbability({ ...input, rosterForm: { ...form, home: form.away, away: form.home } });
+    expect(reversed.formImpact?.homePct).toBe(-4);
+    expect(reversed.homeWinProb).toBeLessThan(base.homeWinProb);
+  });
+
+  it('retains the exact original output for unsupported, flat or sparse inputs', async () => {
+    for (const [mode, rosterForm] of [
+      ['v4',form], ['v5',{...form, games: 2}], ['v5',{...form, home: form.away}],
+      ['v5',{...form, home: {...form.home, regulars: 6}}],
+    ] as const) {
+      const base = await computeProbability(input, undefined, { mode });
+      const r = await computeProbability({ ...input, rosterForm }, undefined, { mode });
+      expect({ ...r, timestamp: base.timestamp }).toEqual(base);
+    }
+  });
+
+  it('tapers the prior for live predictions and carries metadata through full computation', async () => {
+    const { computeFullMatchProbability } = await import('../src/models/probability/fullMatchOutput');
+    const full = await computeFullMatchProbability({ ...input, minute: 45, rosterForm: form });
+    expect(full.formImpact?.homePct).toBe(2);
+    expect(full.modelVersion).toContain('+player-form-v1');
+    expect((await computeProbability({ ...input, minute: 90, rosterForm: form })).formImpact).toBeUndefined();
+  });
+});

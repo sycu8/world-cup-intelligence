@@ -36,6 +36,7 @@ export async function recomputeMatchProbability(
     minute: features.minute,
     second: features.second,
     modelVersion: full.modelVersion,
+    formImpact: full.formImpact,
     inputHash: full.inputHash,
     homeWinProb: full.homeWinProb,
     drawProb: full.drawProb,

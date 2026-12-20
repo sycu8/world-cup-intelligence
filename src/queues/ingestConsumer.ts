@@ -277,6 +277,12 @@ async function runIngestMessage(msg: Message<IngestJob>, env: AppEnv, signal: Ab
           await runNewsCrawl(env, msg.body.feedCursor, 'crawl_news', signal);
           break;
         }
+        case 'sync_vpf_reports': {
+          const { getLeagueById, V_LEAGUE_ID } = await import('../constants/leagues');
+          const { refreshLeagueReports } = await import('../ingestion/leagues/refreshAppearances');
+          await refreshLeagueReports(env.DB, getLeagueById(V_LEAGUE_ID)!, msg.body.calendar);
+          break;
+        }
         case 'sync_leagues': {
           const { syncAllClubLeagues } = await import('../ingestion/leagues/syncLeagues');
           let leagueCursor = msg.body.leagueCursor;

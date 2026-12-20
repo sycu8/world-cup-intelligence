@@ -17,6 +17,7 @@ type IngestJobShape =
   | { type: 'crawl_news'; idempotencyKey: string; feedCursor?: number }
   | { type: 'match_complete'; matchId: string; idempotencyKey: string }
   | { type: 'refresh_live_probabilities'; idempotencyKey: string }
+  | { type: 'sync_vpf_reports'; idempotencyKey: string; calendar?: import('../ingestion/leagues/refreshAppearances').VpfFixture[] }
   | { type: 'sync_leagues'; idempotencyKey: string; leagueCursor?: number }
   | { type: 'webhook_deliver'; subscriptionId: string; eventId: number; idempotencyKey: string }
   | { type: 'sync_match_recap'; matchRef: string; idempotencyKey: string };
@@ -26,6 +27,7 @@ export type IngestJob = IngestJobShape & { fromDlq?: boolean };
 
 export type ModelJob =
   | { type: 'recompute'; matchId: string }
+  | { type: 'club_forecasts'; matchIds: string[] }
   | { type: 'recompute_all'; matchIds: string[] }
   | {
       type: 'recompute_wc2026_bulk';

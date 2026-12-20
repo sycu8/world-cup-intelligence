@@ -1,3 +1,4 @@
+import { isClubLeagueTournamentId } from '../constants/leagues';
 import type { AppEnv } from '../env';
 import { WC2026_TOURNAMENT_ID } from '../constants/tournament';
 import * as matchesRepo from '../db/repositories/matchesRepo';
@@ -55,6 +56,7 @@ function fullOutputToResult(
     minute,
     second: 0,
     modelVersion: full.modelVersion,
+    formImpact: full.formImpact,
     inputHash: full.inputHash,
     homeWinProb: full.homeWinProb,
     drawProb: full.drawProb,
@@ -75,16 +77,31 @@ function fullOutputToResult(
 async function computeAndPersistPreview(
   env: AppEnv,
   matchId: string,
+  upcomingClubsOnly = false,
 ): Promise<MatchProbabilityTriple | null> {
   const match = await matchesRepo.getMatch(env.DB, matchId);
   if (!match) return null;
-  const home = await teamsRepo.getTeam(env.DB, match.home_team_id);
-  const away = await teamsRepo.getTeam(env.DB, match.away_team_id);
+  if (upcomingClubsOnly && (!isClubLeagueTournamentId(match.tournament_id) ||
+      match.status !== 'scheduled' || !match.kickoff_utc || !(Date.parse(match.kickoff_utc) > Date.now()))) return null;
+  const [home, away] = await Promise.all([
+    teamsRepo.getTeam(env.DB, match.home_team_id), teamsRepo.getTeam(env.DB, match.away_team_id),
+  ]);
   if (!home || !away) return null;
 
   const features = await buildMatchFeaturesWithForm(env, match, home, away, 2026);
   const full = await computeFullMatchProbability(features);
-  await probabilityRepo.saveSnapshot(env.DB, fullOutputToResult(full, match.minute));
+  const result = fullOutputToResult(full, features.minute);
+  if (upcomingClubsOnly) {
+    const wdl = [result.homeWinProb, result.drawProb, result.awayWinProb];
+    if (wdl.some(p => !Number.isFinite(p) || p < 0 || p > 1) ||
+        Math.abs(wdl.reduce((sum,p) => sum + p, 0) - 1) > 1e-6 ||
+        ![result.expectedHomeGoals,result.expectedAwayGoals].every(n => Number.isFinite(n) && n > 0)) {
+      throw new Error('Invalid prediction for ' + matchId);
+    }
+    await probabilityRepo.saveSnapshot(env.DB, result, undefined, true);
+  } else {
+    await probabilityRepo.saveSnapshot(env.DB, result);
+  }
   return withKnockoutForecast(
     {
       homeWin: full.homeWinProb,
@@ -95,6 +112,16 @@ async function computeAndPersistPreview(
     full.drawProb,
     match.stage,
   );
+}
+
+// Queue maintenance only. Reuse the board engine without triggering news,
+// AI briefings or simulations for every future fixture.
+export async function refreshClubForecasts(env: AppEnv, ids: string[], signal: AbortSignal) {
+  if (ids.length > 8) throw new Error('Club forecast batch exceeds eight matches');
+  for (const id of new Set(ids)) {
+    if (signal.aborted) throw new Error('Club forecast batch aborted');
+    await computeAndPersistPreview(env, id, true);
+  }
 }
 
 /** Persist full snapshots (scenarios, market) for matches still missing after preview fill. */

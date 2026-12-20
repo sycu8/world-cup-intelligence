@@ -43,6 +43,8 @@ export function MatchPredictionSummary({
           .map(([score, p]) => ({ score, prob: p }))
       : []);
 
+  const impact = prob.formImpact;
+  const signed = (n: number) => (n > 0 ? '+' : '') + n.toFixed(1) + '%';
   const drivers = prob.drivers ?? hints.slice(0, 3).map((h) => (mode === 'en' ? h.en : h.vi));
 
   return (
@@ -129,6 +131,16 @@ export function MatchPredictionSummary({
           </span>
         )}
       </div>
+      {impact && <div className="mt-3 space-y-1 rounded-lg bg-panel2 p-3 text-xs">
+        <p className="font-semibold">{mode === 'vi' ? 'Phong độ cầu thủ · điều chỉnh xG' : 'Player form · xG adjustment'}</p>
+        <p>{homeLabel} ({impact.home.regulars}) <b>{signed(impact.homePct)}</b>
+          {' · '}{awayLabel} ({impact.away.regulars}) <b>{signed(impact.awayPct)}</b></p>
+        <p className="text-muted">{mode === 'vi'
+          ? 'Ước tính từ ' + (impact.includesAssists ? 'bàn thắng và kiến tạo' : 'bàn thắng') +
+            ' của nhóm thường xuyên ra sân trong ' + impact.games + ' trận gần nhất. Số trong ngoặc là số cầu thủ mỗi đội được tính.'
+          : 'Estimate from ' + (impact.includesAssists ? 'goals and assists' : 'goals') +
+            ' by regular players over the last ' + impact.games + ' matches. Player counts are in parentheses.'}</p>
+      </div>}
       {drivers.length > 0 && (
         <div className="mt-3">
           <p className="text-xs font-medium text-muted">{t('prediction.drivers')}</p>

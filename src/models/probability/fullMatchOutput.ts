@@ -1,5 +1,5 @@
 import type { MatchFeatureInput } from './types';
-import { computeProbability, MODEL_VERSION } from './engine';
+import { computeProbability } from './engine';
 import { buildTeamSystemProfile, type TeamSystemProfile } from './teamSystemStrength';
 import { computeScenarioLikelihoods, type ScenarioLikelihood } from './scenarioLikelihood';
 import type { ProbabilityResult } from './types';
@@ -7,6 +7,7 @@ import type { ProbabilityResult } from './types';
 export type MatchProbabilityOutput = {
   matchId: string;
   modelVersion: string;
+  formImpact?: ProbabilityResult['formImpact'];
   inputHash: string;
   timestamp: string;
   homeWinProb: number;
@@ -36,7 +37,8 @@ export async function computeFullMatchProbability(
 
   return {
     matchId: base.matchId,
-    modelVersion: MODEL_VERSION,
+    modelVersion: base.modelVersion,
+    formImpact: base.formImpact,
     inputHash: base.inputHash,
     timestamp: base.timestamp,
     homeWinProb: base.homeWinProb,

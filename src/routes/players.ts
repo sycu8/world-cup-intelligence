@@ -1,13 +1,21 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import * as playersRepo from '../db/repositories/playersRepo';
-import { playerForm } from '../services/playerForm';
+import { getLeagueBySlug } from '../constants/leagues';
+import { playerForm, comparisonPlayers } from '../services/playerForm';
 import { WC2026_TOURNAMENT_ID } from '../constants/tournament';
 export const playerRoutes = new Hono<{ Bindings: AppEnv }>();
 
 playerRoutes.get('/', async (c) => {
   const data = await playersRepo.listPlayers(c.env.DB);
   return c.json({ data });
+});
+
+playerRoutes.get('/compare-options', async (c) => {
+  const league = getLeagueBySlug(c.req.query('league'));
+  if (!league) return c.json({ error: 'Unknown league' }, 400);
+  return c.json({ data: await comparisonPlayers(c.env.DB, league) }, 200,
+    { 'Cache-Control': 'public, max-age=120, stale-while-revalidate=180' });
 });
 
 playerRoutes.get('/:playerId', async (c) => {

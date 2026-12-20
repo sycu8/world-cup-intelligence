@@ -156,6 +156,11 @@ async function runModelMessage(
         case 'SCENARIO_BACKTEST':
           await runScenarioBacktest(env, msg.body.tournamentYear);
           break;
+        case 'club_forecasts': {
+          const { refreshClubForecasts } = await import('../services/tournamentMatchProbabilities');
+          await refreshClubForecasts(env, msg.body.matchIds, signal);
+          break;
+        }
         case 'recompute_all':
           for (const matchId of msg.body.matchIds) {
             if (signal.aborted) throw new Error('model message timed out');

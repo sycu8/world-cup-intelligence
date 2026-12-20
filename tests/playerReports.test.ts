@@ -5,7 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { getLeagueBySlug } from '../src/constants/leagues';
 import { espnReport, vpfReport, type ReportGame } from '../src/ingestion/leagues/playerReports';
 import { refreshLeagueReports, storeReport } from '../src/ingestion/leagues/refreshAppearances';
-import { playerForm, playerLeaders } from '../src/services/playerForm';
+import { loadRosterForm } from '../src/services/rosterForm';
+import { comparisonPlayers, playerForm, playerLeaders } from '../src/services/playerForm';
 
 const liga = getLeagueBySlug('la-liga')!;
 const game: ReportGame = {
@@ -123,4 +124,85 @@ it('backs off on invalid reports without losing the previous snapshot', async ()
   await refreshLeagueReports(db,liga);
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect((await playerForm(db,'player-la-liga-fm-9')).games).toHaveLength(1);
+});
+
+it('deduplicates scorer aliases and removes players from invalidated reports', async () => {
+  const { db, sql } = database();
+  await storeReport(db, liga, game, 'https://www.espn.com/', espnReport(html(), liga, game));
+  const options = await comparisonPlayers(db, liga);
+  expect(options).toHaveLength(24);
+  expect(options.some(p => p.id === 'player-la-liga-2')).toBe(false);
+  expect(options.some(p => p.id === 'player-la-liga-fm-9')).toBe(true);
+  sql.exec('UPDATE matches SET away_score=1');
+  expect(await comparisonPlayers(db, liga)).toHaveLength(1);
+  sql.exec("UPDATE league_sync_state SET season='2025-2026'");
+  expect(await comparisonPlayers(db, liga)).toHaveLength(0);
+});
+
+async function history() {
+  const { db, sql, add } = database();
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-20T09:00:00Z'));
+  for (let i = 0; i < 5; i++) {
+    const g = i ? {...game,id:'older-'+i,kickoff_utc:'2026-12-1'+(9-i)+'T20:00:00.000Z'} : game;
+    if (i) add(g);
+    await storeReport(db, liga, g, 'https://www.espn.com/', espnReport(html(),liga,game));
+  }
+  sql.exec("UPDATE league_appearances SET goals=0,assists=0 WHERE match_id IN ('older-2','older-3','older-4')");
+  const fixture = { ...game, id:'next', tournament_id:liga.id, status:'scheduled', kickoff_utc:'2026-12-21T12:00:00Z' };
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-20T10:00:00Z'));
+  return { fixture, db, sql };
+}
+
+it('compares individual trends on equal samples and omits assists for both sides if missing', async () => {
+  const { fixture, db, sql } = await history();
+  const form = await loadRosterForm(db, fixture);
+  expect(form).toMatchObject({ games:5, includesAssists:true, home:{regulars:11,trend:1.5}, away:{trend:0} });
+  sql.exec("UPDATE league_appearances SET assists=NULL WHERE team_id='team-liga-89'");
+  expect(await loadRosterForm(db, fixture)).toMatchObject({ includesAssists:false, home:{trend:1} });
+  sql.exec("DELETE FROM league_appearances WHERE match_id='older-3' AND team_id='team-liga-89'");
+  expect((await loadRosterForm(db, fixture))?.games).toBe(3);
+  sql.exec("UPDATE league_appearances SET goals=NULL WHERE match_id='older-2' AND team_id='team-liga-89'");
+  expect(await loadRosterForm(db, fixture)).toBeUndefined();
+});
+
+it('never fills gaps with older matches or uses future, cross-season, corrected or post-kickoff reports', async () => {
+  const { fixture, db, sql } = await history();
+  expect(await loadRosterForm(db, fixture, '2026-12-20T08:00:00Z')).toBeUndefined();
+  expect(await loadRosterForm(db, { ...fixture, status:'live', kickoff_utc:'2026-12-20T08:00:00Z' })).toBeUndefined();
+  expect(await loadRosterForm(db, { ...fixture, status:'completed' })).toBeUndefined();
+  expect(await loadRosterForm(db, { ...fixture, tournament_id:'t-2026' })).toBeUndefined();
+  expect(await loadRosterForm(db, { ...fixture, away_team_id:'absent' })).toBeUndefined();
+  for (const query of [
+    "UPDATE matches SET home_score=1", "UPDATE league_game_reports SET season='2025-2026'",
+    "UPDATE league_game_reports SET fetched_at='2026-12-20T11:00:00Z'",
+    'DELETE FROM league_game_reports',
+  ]) {
+    sql.exec('SAVEPOINT orig');
+    sql.exec(query + (query.includes('matches') ? " WHERE id='older-1'" : " WHERE match_id='older-1'"));
+    expect(await loadRosterForm(db, fixture)).toBeUndefined();
+    sql.exec('ROLLBACK TO orig; RELEASE orig');
+  }
+});
+
+it('uses supplied VPF results without fetching the season page twice and preserves absent stats', async () => {
+  const {db,sql} = database();
+  sql.exec(`UPDATE league_sync_state SET tournament_id='t-vleague';
+    UPDATE teams SET id='team-vl-vpf-a' WHERE id='team-liga-83';
+    UPDATE teams SET id='team-vl-vpf-b' WHERE id='team-liga-89';
+    UPDATE matches SET tournament_id='t-vleague',source_event_id='vpf-a-vs-vpf-b',
+      home_team_id='team-vl-vpf-a',away_team_id='team-vl-vpf-b',home_score=0;`);
+  const link = (id:string) => '<a href="/player/'+id+'/?sid=154439">'+id+'</a>';
+  const side = (team:string) => 'jo-team-squad' + Array.from({length:11},(_,i) =>
+    '<div class="jstable-row"><div>'+link(team+i)+'</div><div class="jstable-cell">'+
+    (i?'Tiền đạo':'Thủ môn')+'</div>').join('');
+  const doc = 'id="stab_main"<a href="/team/a/?sid=154439"><a href="/team/b/?sid=154439">' +
+    'jsTblVerticalTimeLine<tr>'+link('a1')+'/yellow_card.png</tr></table>id="stab_squad"'+side('a')+side('b');
+  const fetcher = vi.fn().mockResolvedValue(new Response(doc));
+  vi.stubGlobal('fetch',fetcher);
+  await refreshLeagueReports(db, getLeagueBySlug('v-league-1')!, [{
+    sourceEventId:'vpf-a-vs-vpf-b',kickoffUtc:game.kickoff_utc,homeScore:0,awayScore:0,vpfReport:'a-vs-b',
+  }]);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0]?.[0]).toBe('https://vpf.vn/match/a-vs-b/');
+  expect(sql.prepare('SELECT COUNT(*) n,COUNT(assists) a FROM league_appearances').get()).toMatchObject({n:22,a:0});
 });
