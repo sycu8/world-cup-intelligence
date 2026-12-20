@@ -10,6 +10,13 @@ import {
 } from '../constants/tournament';
 import { getLeagueById } from '../constants/leagues';
 
+// A delayed provider must not turn old fixtures into live or upcoming games.
+export const visibleClubMatches = `AND source_event_id NOT LIKE 'mock-%' AND id NOT LIKE '%-mock-%'
+  AND ((status IN ('completed','finished') AND datetime(kickoff_utc) <= datetime('now'))
+    OR (status='scheduled' AND datetime(kickoff_utc) >= datetime('now'))
+    OR (status='live' AND datetime(kickoff_utc) BETWEEN datetime('now','-4 hours') AND datetime('now','+10 minutes')
+        AND datetime(updated_at) >= datetime('now','-45 minutes')))`;
+
 type ScheduleMatchRow = {
   id: string;
   kickoff_utc: string;
@@ -48,6 +55,7 @@ export async function buildSchedulePayload(
               home_score, away_score, minute, tournament_id, score_detail_json
        FROM matches
        WHERE tournament_id = ?
+       ${tournamentId === WC2026_TOURNAMENT_ID ? '' : visibleClubMatches}
        ORDER BY kickoff_utc ASC`,
     )
       .bind(tournamentId)

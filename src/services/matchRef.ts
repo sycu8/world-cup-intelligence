@@ -60,7 +60,7 @@ async function loadSlugIndex(db: D1Database, kv?: KVNamespace): Promise<Record<s
     .all<Omit<MatchWithSlug, 'slug'>>();
 
   const { results: clubResults } = await db
-    .prepare(`${MATCH_JOIN_SELECT} WHERE m.tournament_id != ? ORDER BY m.kickoff_utc ASC`)
+    .prepare(`${MATCH_JOIN_SELECT} WHERE m.tournament_id != ? AND m.status != 'archived' ORDER BY m.kickoff_utc ASC`)
     .bind(WC2026_TOURNAMENT_ID)
     .all<Omit<MatchWithSlug, 'slug'>>();
 
@@ -80,7 +80,7 @@ async function loadMatchById(
   matchId: string,
 ): Promise<MatchWithSlug | null> {
   const row = await db
-    .prepare(`${MATCH_JOIN_SELECT} WHERE m.id = ?`)
+    .prepare(`${MATCH_JOIN_SELECT} WHERE m.id = ? AND m.status != 'archived'`)
     .bind(matchId)
     .first<Omit<MatchWithSlug, 'slug'>>();
   return row ? withSlug(row) : null;

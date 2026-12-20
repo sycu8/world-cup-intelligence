@@ -6,7 +6,6 @@ import { CompactMatchProb } from '../tournament/CompactMatchProb';
 import { MatchForecastScore } from '../match/MatchForecastScore';
 import { MatchKickoffDisplay } from '../match/MatchKickoffDisplay';
 import { MatchResultScore, hasMatchResult } from '../match/MatchResultScore';
-import { TeamNameWithFlag } from '../team/TeamNameWithFlag';
 
 type Props = {
   matches: ScheduleMatch[];
@@ -38,13 +37,13 @@ export function LeagueMatchList({ matches, probs = {}, emptyKey = 'leagues.empty
             >
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <TeamNameWithFlag name={match.home_name} countryCode={match.home_country_code} />
+                  <span className="font-medium">{match.home_name}</span>
                   <span className="text-muted">{t('common.vs')}</span>
-                  <TeamNameWithFlag name={match.away_name} countryCode={match.away_country_code} />
+                  <span className="font-medium">{match.away_name}</span>
                 </p>
                 <p className="mt-1 text-xs text-muted">
-                  <MatchKickoffDisplay kickoffUtc={match.kickoff_utc} showLocalReference={false} />
-                  {match.stage ? ` · ${match.stage}` : ''}
+                  <MatchKickoffDisplay kickoffUtc={match.kickoff_utc} showDate inlineDate showLocalReference={false} showGmt7Label />
+                  {match.stage && !/^(?:\d{4}|regular season|league)/i.test(match.stage) ? ` · ${match.stage}` : ''}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
@@ -58,7 +57,7 @@ export function LeagueMatchList({ matches, probs = {}, emptyKey = 'leagues.empty
                 ) : (
                   <>
                     {forecast ? <MatchForecastScore score={forecast} /> : null}
-                    <CompactMatchProb homeWin={prob?.homeWin} draw={prob?.draw} awayWin={prob?.awayWin} />
+                    {prob && <CompactMatchProb homeWin={prob.homeWin} draw={prob.draw} awayWin={prob.awayWin} />}
                   </>
                 )}
               </div>
