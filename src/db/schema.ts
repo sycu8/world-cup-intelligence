@@ -60,6 +60,7 @@ export type MatchRow = {
   away_team_id: string;
   venue_id: string | null;
   kickoff_utc: string | null;
+  kickoff_tbd?: number;
   status: string;
   minute: number;
   home_score: number;

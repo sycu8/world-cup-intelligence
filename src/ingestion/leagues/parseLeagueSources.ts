@@ -10,6 +10,7 @@ export type ParsedLeagueTeam = {
 export type ParsedLeagueMatch = {
   sourceEventId: string;
   kickoffUtc: string;
+  kickoffTbd?: boolean;
   status: 'scheduled' | 'live' | 'completed' | 'postponed';
   minute: number;
   home: ParsedLeagueTeam;
@@ -20,6 +21,7 @@ export type ParsedLeagueMatch = {
   stage: string;
   groupCode: string | null;
   venueName: string | null;
+  goals?: { id?: string; name?: string; teamId?: string; ownGoal?: boolean }[];
 };
 
 export type ParsedLeagueStanding = {
@@ -38,6 +40,7 @@ export type ParsedLeagueStanding = {
 
 export type ParsedLeagueScorer = {
   sourcePlayerId: string;
+  photoUrl?: string;
   playerName: string;
   sourceTeamId: string | null;
   teamName: string | null;
@@ -77,6 +80,9 @@ type EspnEvent = {
       displayClock?: string;
       period?: number;
     };
+    timeValid?: boolean;
+    details?: { scoringPlay?: boolean; shootout?: boolean; ownGoal?: boolean; team?: { id: string };
+      athletesInvolved?: { id: string; displayName: string }[] }[];
     competitors?: EspnCompetitor[];
     venue?: { fullName?: string };
     notes?: { headline?: string }[];
@@ -150,6 +156,7 @@ export function parseEspnScoreboardEvents(payload: unknown, seasonYear?: number)
     matches.push({
       sourceEventId: String(event.id),
       kickoffUtc: new Date(event.date).toISOString(),
+      kickoffTbd: statusType.state === 'pre' && (competition.timeValid === false || /\bTBD\b/i.test(statusType.detail ?? '')),
       status: postponed ? 'postponed' : mapEspnStatus(statusType.state, statusType.completed),
       minute: statusType.state === 'pre' ? 0 : parseMinute(statusType?.detail, competition.status?.displayClock, competition.status?.period),
       home: teamFromCompetitor(homeC, 'Home'),
@@ -160,6 +167,10 @@ export function parseEspnScoreboardEvents(payload: unknown, seasonYear?: number)
       stage,
       groupCode,
       venueName: competition.venue?.fullName ?? null,
+      goals: competition.details?.filter(d => d.scoringPlay && !d.shootout).map(d => ({
+        id: d.athletesInvolved?.[0]?.id, name: d.athletesInvolved?.[0]?.displayName,
+        teamId: d.team?.id, ownGoal: d.ownGoal,
+      })),
     });
   }
   return matches;

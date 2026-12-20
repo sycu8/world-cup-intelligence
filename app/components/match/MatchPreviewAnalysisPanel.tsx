@@ -76,7 +76,7 @@ export function MatchPreviewAnalysisPanel({ preview, loading, variant = 'default
           </p>
           <p className="mt-1 break-words font-mono-data text-[11px] text-muted-dim sm:text-xs">
             {versusLabel} ·{' '}
-            {formatKickoffDateTime(preview.kickoffUtc, locale, {
+            {preview.kickoffTbd ? (mode === 'vi' ? 'Chưa chốt giờ thi đấu' : 'Kickoff time TBC') : formatKickoffDateTime(preview.kickoffUtc, locale, {
               dateStyle: 'medium',
               timeStyle: 'short',
             })}

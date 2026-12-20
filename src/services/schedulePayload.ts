@@ -20,6 +20,7 @@ export const visibleClubMatches = `AND source_event_id NOT LIKE 'mock-%' AND id 
 type ScheduleMatchRow = {
   id: string;
   kickoff_utc: string;
+  kickoff_tbd?: number;
   status: string;
   stage: string | null;
   group_code: string | null;
@@ -50,7 +51,7 @@ export async function buildSchedulePayload(
   const tournamentId = resolveScheduleTournamentId(tournamentParam ?? undefined);
   const [matchesResult, teamsResult] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, kickoff_utc, status, stage, group_code,
+      `SELECT id, kickoff_utc, kickoff_tbd, status, stage, group_code,
               home_team_id, away_team_id,
               home_score, away_score, minute, tournament_id, score_detail_json
        FROM matches

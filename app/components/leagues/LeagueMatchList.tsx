@@ -1,3 +1,4 @@
+import { LeagueMedia } from './LeagueMedia';
 import { Link } from 'react-router-dom';
 import type { ScheduleMatch } from '../../lib/api';
 import { resolveMatchHref } from '../../lib/matchPaths';
@@ -9,6 +10,7 @@ import { MatchResultScore, hasMatchResult } from '../match/MatchResultScore';
 
 type Props = {
   matches: ScheduleMatch[];
+  crests?: Record<string, string | null>;
   probs?: Record<
     string,
     { homeWin: number; draw: number; awayWin: number; mostLikelyScore?: string }
@@ -16,8 +18,8 @@ type Props = {
   emptyKey?: 'leagues.emptyMatches';
 };
 
-export function LeagueMatchList({ matches, probs = {}, emptyKey = 'leagues.emptyMatches' }: Props) {
-  const { t } = useI18n();
+export function LeagueMatchList({ matches, crests = {}, probs = {}, emptyKey = 'leagues.emptyMatches' }: Props) {
+  const { t, mode } = useI18n();
   if (!matches.length) {
     return <p className="text-sm text-muted">{t(emptyKey)}</p>;
   }
@@ -33,16 +35,22 @@ export function LeagueMatchList({ matches, probs = {}, emptyKey = 'leagues.empty
           <li key={match.id}>
             <Link
               to={resolveMatchHref(match)}
-              className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg py-3 hover:bg-panel2/50"
             >
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-medium">{match.home_name}</span>
-                  <span className="text-muted">{t('common.vs')}</span>
-                  <span className="font-medium">{match.away_name}</span>
-                </p>
+                <div className="grid gap-1.5 text-sm font-medium">
+                  {(['home', 'away'] as const).map(side => (
+                    <div className="flex items-center gap-2" key={side}>
+                      <LeagueMedia name={match[`${side}_name`]} src={crests[match[`${side}_team_id`] ?? '']} />
+                      <span>{match[`${side}_name`]}</span>
+                    </div>
+                  ))}
+                </div>
                 <p className="mt-1 text-xs text-muted">
-                  <MatchKickoffDisplay kickoffUtc={match.kickoff_utc} showDate inlineDate showLocalReference={false} showGmt7Label />
+                  {match.kickoff_tbd ? <span className="text-yellow">
+                    {new Date(match.kickoff_utc).toLocaleDateString(mode === 'vi' ? 'vi-VN' : 'en-GB', { timeZone: 'UTC' })}
+                    {' · '}{mode === 'vi' ? 'Lịch dự kiến, chưa chốt giờ' : 'Provisional date, time TBC'}
+                  </span> : <MatchKickoffDisplay kickoffUtc={match.kickoff_utc} showDate inlineDate showLocalReference={false} showGmt7Label />}
                   {match.stage && !/^(?:\d{4}|regular season|league)/i.test(match.stage) ? ` · ${match.stage}` : ''}
                 </p>
               </div>

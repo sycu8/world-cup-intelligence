@@ -1,3 +1,4 @@
+import { checkJ1History, officialScorer, reconcile, reference } from './reconcile';
 import { ASEAN_CHAMP_ID, CAF_CL_ID, V_LEAGUE_ID, type LeagueCatalogEntry } from '../../constants/leagues';
 import { logError } from '../../utils/logger';
 import {
@@ -27,7 +28,8 @@ async function read<T>(url: string, parse: (body: string) => T[], timeout = 12_0
 
 export function validTable(league: LeagueCatalogEntry, rows: ParsedLeagueStanding[]): boolean {
   const [groups, size] = league.id === ASEAN_CHAMP_ID ? [2, 5] : league.id === CAF_CL_ID ? [4, 4]
-    : [1, league.id === V_LEAGUE_ID ? 14 : 20];
+    : [1, league.id === V_LEAGUE_ID ? 14 : league.id === 't-ucl' ? 36
+      : ['ger.1', 'fra.1'].includes(league.espnSlug ?? '') ? 18 : 20];
   if (rows.length !== groups * size || new Set(rows.map(r => r.team.sourceId)).size !== rows.length) return false;
   const codes = new Set(rows.map(r => r.groupCode));
   if (codes.size !== groups || (groups > 1 && codes.has(''))) return false;
@@ -144,12 +146,13 @@ async function fetchCalendar(league: LeagueCatalogEntry) {
 export async function loadRemoteLeague(league: LeagueCatalogEntry) {
   const slug = league.espnSlug;
   const vpf = league.id === V_LEAGUE_ID;
-  const [matches, table, leaders, news] = await Promise.all([
+  const [matches, table, leaders, news, ref, official] = await Promise.all([
     vpf ? read(VPF_SEASON + '?action=calendar&pagejs=1', parseVpfCalendar) : fetchCalendar(league),
     vpf ? read(VPF_SEASON, parseVpfStandings) : fetchTable(league),
     vpf ? read(VPF, parseVpfScorers) : read('https://www.espn.com/soccer/stats/_/league/' + slug + '/season/' + league.year,
       s => parseEspnScoringPage(s, slug!, league.year)),
     vpf ? [] : read(ESPN_SITE + '/' + slug + '/news', s => parseEspnNews(JSON.parse(s))),
+    reference(league), officialScorer(league).catch(() => undefined),
   ]);
   const standings = validTable(league, table) ? table : [];
   if (!standings.length || !leaders.length || !matches.length) {
@@ -164,5 +167,7 @@ export async function loadRemoteLeague(league: LeagueCatalogEntry) {
     if (standings.length && !club) continue;
     scorers.push({ ...leader, teamName: club?.name ?? leader.teamName });
   }
-  return { matches, standings, scorers, news, source: vpf ? 'vpf' as const : 'espn' as const };
+  const checked = reconcile(league, matches, standings, scorers, ref, official);
+  await checkJ1History(league, checked).catch(() => undefined);
+  return { matches, standings, ...checked, news, source: vpf ? 'vpf' as const : 'espn' as const };
 }

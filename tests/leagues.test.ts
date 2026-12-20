@@ -27,8 +27,10 @@ import { jsonRoute } from './helpers/routeHarness';
 import { leagueRoutes } from '../src/routes/leagues';
 
 describe('league catalog', () => {
-  it('covers one flagship competition per region', () => {
-    expect(CLUB_LEAGUES.map((l) => l.region).sort()).toEqual([
+  it('keeps separate team and match namespaces across ten competitions', () => {
+    expect(new Set(CLUB_LEAGUES.map(l => clubTeamId(l, '83'))).size).toBe(10);
+    expect(new Set(CLUB_LEAGUES.map(l => clubMatchId(l, '1'))).size).toBe(10);
+    expect([...new Set(CLUB_LEAGUES.map((l) => l.region))].sort()).toEqual([
       'africa',
       'asean',
       'europe',
@@ -207,7 +209,7 @@ describe('league payload and routes', () => {
     );
     expect(res.status).toBe(200);
     expect(json.data.featured.slug).toBe('world-cup-2026');
-    expect(json.data.leagues).toHaveLength(5);
+    expect(json.data.leagues).toHaveLength(10);
     expect(json.data.regions).toHaveLength(5);
     expect(
       (json.data.leagues as { slug: string }[]).some((l) => l.slug === 'asean-championship'),
@@ -221,7 +223,7 @@ describe('league payload and routes', () => {
   });
 
   it('GET /api/leagues/unknown returns 404', async () => {
-    const { res } = await jsonRoute(leagueRoutes, '/serie-a');
+    const { res } = await jsonRoute(leagueRoutes, '/unknown-league');
     expect(res.status).toBe(404);
   });
 
