@@ -249,7 +249,7 @@ function handleAll(sql: string, binds: unknown[], fixtures: RouteDbFixtures): { 
     return { results: [] };
   }
 
-  if (sql.includes('FROM probability_snapshots ps')) {
+  if (sql.includes('JOIN probability_snapshots ps ON ps.rowid') || sql.includes('FROM probability_snapshots ps')) {
     if (fixtures.includeProbabilitySnapshots === false) return { results: [] };
     return {
       results: [
