@@ -28,16 +28,30 @@ export function parseVpfStandings(html: string): ParsedLeagueStanding[] {
   return rows;
 }
 
+// Some VPF slugs contain percent-encoded combining accents. Decode only
+// the player segment, and use the same identity on cards, teams and events.
+export function vpfPlayer(html: string) {
+  const link = html.match(/\/player\/([^/?#"]+)\/\?sid=(\d+)">([^<]+)<\/a>/);
+  if (!link || link[2] !== sid) return null;
+  try {
+    const id = decodeURIComponent(link[1]!).normalize('NFC');
+    if (!/^[\p{L}\p{M}\d_-]+$/u.test(id)) return null;
+    return { id, name: plain(link[3]!).normalize('NFC') };
+  } catch {
+    return null;
+  }
+}
+
 export function parseVpfScorers(html: string) {
   const cards = html.split('class="jo-bang-thong-ke"').slice(1);
   return rankScorers(cards.flatMap(card => {
     const block = card.split('</table>')[0]!;
-    const player = block.match(/\/player\/([\w-]+)\/\?sid=(\d+)">([^<]+)<\/a>/);
+    const player = vpfPlayer(block);
     const club = team(block);
     const goals = block.match(/jo-head-thong-ke-num">(\d+)<\/p>\s*<p[^>]*>Bàn Thắng</i);
-    if (!goals || !club || !player || player[2] !== sid) return [];
+    if (!goals || !club || !player) return [];
     return [{
-      sourcePlayerId: 'vpf-' + player[1], playerName: plain(player[3]!),
+      sourcePlayerId: 'vpf-' + player.id, playerName: player.name,
       sourceTeamId: club.sourceId, teamName: block.match(/alt="([^"]+)"[^>]*\/><\/a><\/th>/)?.[1] ?? club.name,
       goals: Number(goals[1]), rank: 0,
     }];

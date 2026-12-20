@@ -280,7 +280,7 @@ async function runIngestMessage(msg: Message<IngestJob>, env: AppEnv, signal: Ab
         case 'sync_vpf_reports': {
           const { getLeagueById, V_LEAGUE_ID } = await import('../constants/leagues');
           const { refreshLeagueReports } = await import('../ingestion/leagues/refreshAppearances');
-          await refreshLeagueReports(env.DB, getLeagueById(V_LEAGUE_ID)!, msg.body.calendar);
+          await refreshLeagueReports(env.DB, getLeagueById(V_LEAGUE_ID)!, msg.body.calendar, msg.body.retryUnverified);
           break;
         }
         case 'sync_leagues': {
