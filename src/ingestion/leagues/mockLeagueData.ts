@@ -78,7 +78,9 @@ function clubsFor(league: LeagueCatalogEntry): Club[] {
   if (league.id === V_LEAGUE_ID) return V_LEAGUE_CLUBS;
   if (league.id === CAF_CL_ID) return CAF_CLUBS;
   if (league.id === ASEAN_CHAMP_ID) return ASEAN_TEAMS;
-  return LA_LIGA_CLUBS;
+  return Array.from({ length: 8 }, (_, i) => ({
+    id: 'mock-' + i, name: league.shortName + ' Demo ' + (i + 1), short: 'Demo ' + i, abbr: 'D' + i,
+  }));
 }
 
 function asTeam(club: Club, leagueCountry: string | null) {

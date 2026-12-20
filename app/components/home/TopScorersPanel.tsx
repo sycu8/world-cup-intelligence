@@ -1,3 +1,4 @@
+import { LeagueMedia } from '../leagues/LeagueMedia';
 import type { TopScorersPayload } from '../../lib/api';
 import { TeamNameWithFlag } from '../team/TeamNameWithFlag';
 import { Bilingual } from '../i18n/Bilingual';
@@ -61,6 +62,7 @@ export function TopScorersPanel({ data, loading = false }: Props) {
             <div className="flex items-center justify-between gap-2 sm:gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <span className="shrink-0 font-heading text-lg text-cyan">{entry.rank}</span>
+                {entry.photoUrl && <LeagueMedia portrait src={entry.photoUrl} name={entry.playerName} />}
                 <p className="min-w-0 shrink truncate text-sm font-medium text-foreground">
                   {entry.playerName}
                 </p>

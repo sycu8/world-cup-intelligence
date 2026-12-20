@@ -20,6 +20,7 @@ export type ParsedLeagueMatch = {
   stage: string;
   groupCode: string | null;
   venueName: string | null;
+  goals?: { id?: string; name?: string; teamId?: string; ownGoal?: boolean }[];
 };
 
 export type ParsedLeagueStanding = {
@@ -38,6 +39,7 @@ export type ParsedLeagueStanding = {
 
 export type ParsedLeagueScorer = {
   sourcePlayerId: string;
+  photoUrl?: string;
   playerName: string;
   sourceTeamId: string | null;
   teamName: string | null;
@@ -77,6 +79,8 @@ type EspnEvent = {
       displayClock?: string;
       period?: number;
     };
+    details?: { scoringPlay?: boolean; shootout?: boolean; ownGoal?: boolean; team?: { id: string };
+      athletesInvolved?: { id: string; displayName: string }[] }[];
     competitors?: EspnCompetitor[];
     venue?: { fullName?: string };
     notes?: { headline?: string }[];
@@ -160,6 +164,10 @@ export function parseEspnScoreboardEvents(payload: unknown, seasonYear?: number)
       stage,
       groupCode,
       venueName: competition.venue?.fullName ?? null,
+      goals: competition.details?.filter(d => d.scoringPlay && !d.shootout).map(d => ({
+        id: d.athletesInvolved?.[0]?.id, name: d.athletesInvolved?.[0]?.displayName,
+        teamId: d.team?.id, ownGoal: d.ownGoal,
+      })),
     });
   }
   return matches;

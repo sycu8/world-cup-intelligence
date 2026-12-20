@@ -1,3 +1,4 @@
+import type { LeagueCheck } from '../../src/ingestion/leagues/reconcile';
 import type { LocalizedString } from './briefingText';
 import { apiUrl } from './apiOrigin';
 
@@ -301,6 +302,7 @@ export type ChampionOddsPayload = {
 };
 
 export type TopScorerEntry = {
+  photoUrl?: string;
   rank: number;
   playerId: string;
   playerName: string;
@@ -859,13 +861,14 @@ export type HistoricalTournament = {
 };
 
 export type LeagueCatalogCard = {
+  check?: LeagueCheck;
   id: string;
   slug: string;
   name: string;
   nameVi: string;
   shortName: string;
   shortNameVi: string;
-  region: 'vietnam' | 'japan' | 'europe' | 'africa' | 'world';
+  region: 'vietnam' | 'asean' | 'japan' | 'europe' | 'africa' | 'world';
   countryCode: string | null;
   format: string;
   season: string;
@@ -903,6 +906,7 @@ export type LeagueStandingView = {
 };
 
 export type LeagueHubPayload = {
+  check?: LeagueCheck;
   league: LeagueCatalogCard;
   regionLabel: { vi: string; en: string };
   standings: Record<string, LeagueStandingView[]>;
@@ -912,6 +916,7 @@ export type LeagueHubPayload = {
   matchProbabilities: Record<string, { homeWin: number; draw: number; awayWin: number; mostLikelyScore?: string }>;
   news: NewsArticle[];
   topScorers: {
+    photoUrl?: string | null;
     rank: number;
     playerId: string;
     playerName: string;

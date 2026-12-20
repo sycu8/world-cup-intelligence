@@ -1,3 +1,5 @@
+import { LeagueMedia } from '../components/leagues/LeagueMedia';
+import { SourceCheck } from '../components/leagues/SourceCheck';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type LeagueHubPayload } from '../lib/api';
@@ -69,6 +71,7 @@ function LeagueHub({ slug }: { slug: string }) {
     : <div className="panel min-h-[40vh] animate-pulse" aria-busy />;
 
   const groups = Object.entries(data.standings);
+  const crests = Object.fromEntries(groups.flatMap(([, rows]) => rows.map(r => [r.teamId, r.crestUrl])));
   const stamp = (section: 'standings' | 'matches' | 'scorers') => {
     const feed = data.feeds?.[section];
     if (!feed) return null;
@@ -77,7 +80,7 @@ function LeagueHub({ slug }: { slug: string }) {
     const date = time.toLocaleString(vi ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     return (
       <p className={'mt-3 text-xs ' + (stale ? 'text-yellow' : 'text-muted')}>
-        {feed.source.toUpperCase()} · {stale ? (vi ? 'Cập nhật chậm' : 'Delayed') : (vi ? 'Cập nhật' : 'Updated')}{' '}
+        {feed.source === 'fotmob' ? 'FotMob' : feed.source.toUpperCase()} · {stale ? (vi ? 'Cập nhật chậm' : 'Delayed') : (vi ? 'Cập nhật' : 'Updated')}{' '}
         <time dateTime={feed.updatedAt}>{date}</time>
       </p>
     );
@@ -96,7 +99,7 @@ function LeagueHub({ slug }: { slug: string }) {
 
   return (
     <div className="min-w-0 space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-border bg-gradient-to-r from-cyan/10 to-panel p-4 sm:p-6">
         <div>
           {back}
           <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight sm:text-4xl">
@@ -113,6 +116,7 @@ function LeagueHub({ slug }: { slug: string }) {
         </div>
       </header>
       {warning}
+      {data.check && <SourceCheck check={data.check} source={data.feeds?.scorers?.source} />}
       <nav aria-label={vi ? 'Nội dung giải đấu' : 'League sections'}
         className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-panel p-1 sm:flex">
         {TABS.map(item => (
@@ -145,14 +149,15 @@ function LeagueHub({ slug }: { slug: string }) {
             {data.topScorers.length ? (
               <ol className="mt-3 divide-y divide-border/60 text-sm">
                 {data.topScorers.slice(0, overview ? 5 : undefined).map(row => (
-                  <li key={row.playerId} className="grid grid-cols-[2rem_1fr_auto] items-center gap-2 py-2">
+                  <li key={row.playerId} className="grid grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] items-center gap-2 py-2.5">
                     <span className={'rounded-md py-1 text-center font-mono-data ' +
                       (row.rank === 1 ? 'bg-yellow/15 font-bold text-yellow' : 'text-muted')}>{row.rank}</span>
-                    <div className="min-w-0">
+                    <LeagueMedia portrait name={row.playerName} src={row.photoUrl} />
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <p className="font-semibold">{row.playerName}</p>
                       {row.teamName && <p className="text-xs text-muted">{row.teamName}</p>}
                     </div>
-                    <strong className="font-mono-data text-lg text-cyan">{row.goals}</strong>
+                    <strong className="rounded-lg bg-cyan/10 px-2 py-1 font-mono-data text-lg text-cyan">{row.goals}</strong>
                   </li>
                 ))}
               </ol>
@@ -167,7 +172,7 @@ function LeagueHub({ slug }: { slug: string }) {
           return (
             <section key={id} className={panel}>
               <h2 className={title}>{t(id === 'results' ? 'leagues.results' : data.live.length ? 'leagues.tabFixtures' : 'leagues.upcoming')}</h2>
-              <LeagueMatchList matches={rows.slice(0, 4)} probs={data.matchProbabilities} />
+              <LeagueMatchList crests={crests} matches={rows.slice(0, 4)} probs={data.matchProbabilities} />
               {stamp('matches')}
               {rows.length > 4 && more(id)}
             </section>
@@ -177,7 +182,7 @@ function LeagueHub({ slug }: { slug: string }) {
           <section className={panel}>
             <h2 className={title}>{t(showResults ? 'leagues.results' : 'leagues.tabFixtures')}</h2>
             {stamp('matches')}
-            <LeagueMatchList matches={list.slice(0, limit)} probs={data.matchProbabilities} />
+            <LeagueMatchList crests={crests} matches={list.slice(0, limit)} probs={data.matchProbabilities} />
             {limit < list.length && <button type="button" className="min-h-11 text-sm text-cyan"
               onClick={() => setLimit(n => n + 15)}>{vi ? 'Xem thêm' : 'Load more'} ({list.length - limit})</button>}
           </section>

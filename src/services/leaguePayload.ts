@@ -1,3 +1,4 @@
+import type { LeagueCheck } from '../ingestion/leagues/reconcile';
 import type { AppEnv } from '../env';
 import {
   ALL_LEAGUE_CATALOG,
@@ -16,6 +17,7 @@ import { buildSchedulePayload, visibleClubMatches } from './schedulePayload';
 import { buildTournamentMatchProbabilitiesPayload } from './tournamentMatchProbabilities';
 
 export type LeagueCatalogCard = LeagueCatalogEntry & {
+  check?: LeagueCheck;
   regionLabel: { vi: string; en: string };
   liveCount: number;
   upcomingCount: number;
@@ -42,6 +44,7 @@ export type LeagueStandingView = {
 };
 
 export type LeagueHubPayload = {
+  check?: LeagueCheck;
   league: LeagueCatalogEntry;
   regionLabel: { vi: string; en: string };
   standings: Record<string, LeagueStandingView[]>;
@@ -61,6 +64,7 @@ export type LeagueHubPayload = {
   >;
   news: Awaited<ReturnType<typeof fetchHotNewsArticlesForTournament>>;
   topScorers: {
+    photoUrl?: string | null;
     rank: number;
     playerId: string;
     playerName: string;
@@ -99,9 +103,13 @@ export async function buildLeagueCatalogPayload(env: AppEnv): Promise<{
   leagues: LeagueCatalogCard[];
 }> {
   const cards: LeagueCatalogCard[] = [];
+  const checks = await env.DB.prepare('SELECT tournament_id,season,report FROM league_checks')
+    .all<{ tournament_id: string; season: string; report: string }>();
   for (const league of ALL_LEAGUE_CATALOG) {
     const counts = await countByStatus(env, league.id);
+    const check = checks.results?.find(r => r.tournament_id === league.id && r.season === league.season);
     cards.push({
+      check: check ? JSON.parse(check.report) : undefined,
       ...league,
       regionLabel: REGION_LABELS[league.region],
       liveCount: counts.live,
@@ -128,7 +136,7 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
   const league = getLeagueBySlug(slug);
   if (!league || league.format === 'world_cup') return null;
 
-  const [standingsResult, schedule, news, scorersResult, teamsResult, probsPayload, sync] = await Promise.all([
+  const [standingsResult, schedule, news, scorersResult, teamsResult, probsPayload, sync, check] = await Promise.all([
     env.DB.prepare(
       `SELECT r.*, t.name AS team_name, t.short_name, t.country_code, t.crest_url
        FROM league_table_rows r
@@ -157,7 +165,7 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
     buildSchedulePayload(env, league.id),
     fetchHotNewsArticlesForTournament(env, league.id, 8),
     env.DB.prepare(
-      `SELECT player_id, player_name, team_id, team_name, goals, rank
+      `SELECT player_id, player_name, team_id, team_name, goals, rank, photo_url
        FROM league_scorers
        WHERE tournament_id = ? AND player_id NOT LIKE '%-mock-%' AND goals > 0
        ORDER BY goals DESC, player_name ASC
@@ -166,6 +174,7 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
       .bind(league.id)
       .all<{
         player_id: string;
+        photo_url: string | null;
         player_name: string;
         team_id: string | null;
         team_name: string | null;
@@ -187,8 +196,10 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
       scheduleBackgroundFill: false,
     }),
     env.DB.prepare(`SELECT section,source,updated_at FROM league_sync_state
-      WHERE tournament_id=? AND season=? AND source IN ('espn','vpf')`)
+      WHERE tournament_id=? AND season=? AND source IN ('espn','vpf','fotmob','espn-events')`)
       .bind(league.id, league.season).all<{ section: string; source: string; updated_at: string }>(),
+    env.DB.prepare('SELECT report FROM league_checks WHERE tournament_id=? AND season=?')
+      .bind(league.id, league.season).first<{ report: string }>(),
   ]);
 
   const feeds = Object.fromEntries((sync.results ?? []).map(row =>
@@ -241,6 +252,7 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
     topScorers: (feeds.scorers ? scorersResult.results ?? [] : []).map((row, index) => ({
       rank: row.rank ?? index + 1,
       playerId: row.player_id,
+      photoUrl: row.photo_url,
       playerName: row.player_name,
       teamId: row.team_id,
       teamName: row.team_name,
@@ -252,7 +264,7 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
       shortName: t.short_name,
       countryCode: t.country_code,
     })),
-    feeds, lastSync,
+    feeds, lastSync, check: check?.report ? JSON.parse(check.report) : undefined,
   };
 }
 

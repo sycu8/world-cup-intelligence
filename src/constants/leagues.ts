@@ -135,6 +135,41 @@ export const CLUB_LEAGUES: readonly LeagueCatalogEntry[] = [
     ],
     accent: 'green',
   },
+  {
+    id: 't-epl', slug: 'premier-league', name: 'Premier League', nameVi: 'Ngoại hạng Anh',
+    shortName: 'Premier League', shortNameVi: 'Ngoại hạng Anh',
+    region: 'europe', countryCode: 'GB', format: 'league_table',
+    season: '2026-2027', year: 2026, espnSlug: 'eng.1', theSportsDbId: null,
+    newsKeywords: ['premier league', 'ngoại hạng anh'], accent: 'magenta',
+  },
+  {
+    id: 't-bundesliga', slug: 'bundesliga', name: 'Bundesliga', nameVi: 'Bundesliga',
+    shortName: 'Bundesliga', shortNameVi: 'Bundesliga',
+    region: 'europe', countryCode: 'DE', format: 'league_table',
+    season: '2026-2027', year: 2026, espnSlug: 'ger.1', theSportsDbId: null,
+    newsKeywords: ['bundesliga'], accent: 'danger',
+  },
+  {
+    id: 't-serie-a', slug: 'serie-a', name: 'Serie A', nameVi: 'Serie A',
+    shortName: 'Serie A', shortNameVi: 'Serie A',
+    region: 'europe', countryCode: 'IT', format: 'league_table',
+    season: '2026-2027', year: 2026, espnSlug: 'ita.1', theSportsDbId: null,
+    newsKeywords: ['serie a'], accent: 'cyan',
+  },
+  {
+    id: 't-ligue-1', slug: 'ligue-1', name: 'Ligue 1', nameVi: 'Ligue 1',
+    shortName: 'Ligue 1', shortNameVi: 'Ligue 1',
+    region: 'europe', countryCode: 'FR', format: 'league_table',
+    season: '2026-2027', year: 2026, espnSlug: 'fra.1', theSportsDbId: null,
+    newsKeywords: ['ligue 1'], accent: 'yellow',
+  },
+  {
+    id: 't-ucl', slug: 'champions-league', name: 'UEFA Champions League', nameVi: 'UEFA Champions League',
+    shortName: 'UCL', shortNameVi: 'UCL',
+    region: 'europe', countryCode: null, format: 'groups_knockout',
+    season: '2026-2027', year: 2026, espnSlug: 'uefa.champions', theSportsDbId: null,
+    newsKeywords: ['uefa champions league', 'cúp c1 châu âu', 'ucl'], accent: 'green',
+  },
 ] as const;
 
 export const WORLD_CUP_CATALOG: LeagueCatalogEntry = {
@@ -199,7 +234,7 @@ export function teamIdPrefix(league: LeagueCatalogEntry): string {
   if (league.id === V_LEAGUE_ID) return 'team-vl';
   if (league.id === CAF_CL_ID) return 'team-caf';
   if (league.id === ASEAN_CHAMP_ID) return 'team-aff';
-  return 'team-lg';
+  return 'team-' + league.slug;
 }
 
 export function matchIdPrefix(league: LeagueCatalogEntry): string {
@@ -208,7 +243,7 @@ export function matchIdPrefix(league: LeagueCatalogEntry): string {
   if (league.id === V_LEAGUE_ID) return 'm-vl';
   if (league.id === CAF_CL_ID) return 'm-caf';
   if (league.id === ASEAN_CHAMP_ID) return 'm-aff';
-  return 'm-lg';
+  return 'm-' + league.slug;
 }
 
 export function clubTeamId(league: LeagueCatalogEntry, sourceTeamId: string): string {

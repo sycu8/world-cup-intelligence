@@ -1,3 +1,4 @@
+import { hasAlert } from './SourceCheck';
 import { Link } from 'react-router-dom';
 import type { LeagueCatalogCard } from '../../lib/api';
 import { useI18n } from '../../lib/i18n/I18nContext';
@@ -50,6 +51,12 @@ export function LeagueCard({ league, featured = false }: Props) {
           {league.completedCount} {t('leagues.results')}
         </span>
       </p>
+      {league.check && hasAlert(league.check) &&
+        <p className="mt-2 text-xs text-yellow">{mode === 'vi' ? 'Có số liệu chênh lệch' : 'Sources disagree'}</p>}
+      {featured && league.check?.scorers.compared ? <p className="mt-2 text-sm text-muted">
+        FIFA / FotMob · {league.check.scorers.compared}/{league.check.scorers.total} {mode === 'vi' ? 'cầu thủ đã đối chiếu' : 'players compared'}
+        {league.check.scorers.conflicts.map(c => <span className="block text-yellow" key={c}>{c}</span>)}
+      </p> : null}
       <p className={`mt-4 text-sm font-medium ${ACCENT_TEXT[league.accent]}`}>
         {league.format === 'world_cup' ? t('leagues.viewWc') : t('leagues.openHub')}
       </p>

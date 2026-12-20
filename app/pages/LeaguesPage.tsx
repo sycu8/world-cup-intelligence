@@ -5,7 +5,8 @@ import { Bilingual } from '../components/i18n/Bilingual';
 import { useI18n } from '../lib/i18n/I18nContext';
 
 export function LeaguesPage() {
-  const { t } = useI18n();
+  const [region, setRegion] = useState('');
+  const { t, mode } = useI18n();
   const [data, setData] = useState<LeagueCatalogPayload | null>(null);
   const [error, setError] = useState(false);
 
@@ -32,8 +33,16 @@ export function LeaguesPage() {
         </section>
       ) : null}
 
+      {data && <div className="flex flex-wrap gap-2">
+        {[{ region: '', label: { vi: 'Tất cả', en: 'All' } }, ...data.regions].map(item =>
+          <button key={item.region} type="button" onClick={() => setRegion(item.region)}
+            aria-pressed={region === item.region}
+            className={'min-h-10 rounded-full border px-4 text-sm ' + (region === item.region ? 'border-cyan bg-cyan/10 text-cyan' : 'border-border text-muted hover:text-foreground')}>
+            {mode === 'vi' ? item.label.vi : item.label.en}
+          </button>)}
+      </div>}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {data?.regions.flatMap(region => region.leagues).map(league => (
+        {data?.regions.filter(r => !region || r.region === region).flatMap(r => r.leagues).map(league => (
           <LeagueCard key={league.id} league={league} />
         ))}
       </section>
