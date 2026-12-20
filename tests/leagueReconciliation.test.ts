@@ -30,6 +30,18 @@ describe('league reconciliation', () => {
     expect(match.kickoffTbd).toBe(false);
   });
 
+  it('checks CAF qualifiers by team, date and score without including them in group scoring', () => {
+    const caf = getLeagueBySlug('caf-champions-league')!;
+    const game = { ...match, stage: 'first preliminary round' };
+    const data = reconcile(caf, [game], [], [], { ...ref, fixtures: [{
+      home: { id: '38', name: game.home.name }, away: { id: '39', name: game.away.name },
+      status: { utcTime: game.kickoffUtc, finished: true, cancelled: false, scoreStr: '2 - 0' },
+    }] });
+    expect(data.report.matches).toEqual({ total: 1, compared: 1, conflicts: [] });
+    expect(data.scorers).toEqual([]);
+    expect(reconcile(caf, [game], [], [], ref).report.matches.compared).toBe(0);
+  });
+
   it('requires complete match coverage and excludes shootouts, qualifiers and own goals', () => {
     expect(eventTotals([match, { ...match, stage: 'first preliminary round' }], [standing]))
       .toMatchObject([{ playerName: 'Raphinha', goals: 1 }]);

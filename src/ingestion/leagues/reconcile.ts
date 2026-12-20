@@ -13,7 +13,7 @@ type ReferenceTeam = {
   id: number; name: string; deduction?: number; idx: number; played: number; wins: number; draws: number; losses: number; scoresStr: string; pts: number;
 };
 type Fixture = {
-  home: { id: string }; away: { id: string };
+  home: { id: string; name?: string }; away: { id: string; name?: string };
   status: { utcTime: string; finished: boolean; cancelled: boolean; scoreStr?: string };
 };
 type Goal = { ParticipantName: string; ParticiantId: number; TeamId: number; StatValue: number };
@@ -23,6 +23,7 @@ export type Comparison = { total: number; compared: number; conflicts: string[] 
 export type LeagueCheck = {
   checkedAt: string; url: string; primary: string; scoringBasis: string;
   standings: Comparison; matches: Comparison; scorers: Comparison;
+  qualifyingUrl?: string;
   photos?: Record<string, string>;
   playerReview?: { url: string; name: string; goals: number };
   official?: { name: string; url: string; player: string; goals: number; agrees: boolean };
@@ -40,12 +41,22 @@ async function get(url: string) {
   return response.text();
 }
 
+const qualifyingUrl = 'https://www.fotmob.com/leagues/10619/overview/caf-champions-league-qualification';
+
+async function qualifyingFixtures(league: LeagueCatalogEntry): Promise<Fixture[]> {
+  if (league.slug !== 'caf-champions-league') return [];
+  const page = props(await get(qualifyingUrl));
+  if (page?.details?.id !== 10619 || page.details.selectedSeason !== league.season.replace('-', '/')) return [];
+  return page.fixtures.allMatches.filter((m: Fixture) => m.home?.name && m.away?.name && m.status?.utcTime);
+}
+
 export async function reference(league: LeagueCatalogEntry): Promise<Reference> {
   const path = paths[league.slug]!;
   const url = 'https://www.fotmob.com/leagues/' + path;
   const result: Reference = { teams: [], fixtures: [], goals: [], url };
   try {
-    const page = props(await get(url));
+    const [html, qualifiers] = await Promise.all([get(url), qualifyingFixtures(league).catch(() => [])]);
+    const page = props(html);
     const id = Number(path.split('/')[0]);
     if (page?.details?.id !== id || page.details.selectedSeason !== league.season.replace('-', '/')) return result;
     const table = page.table[0].data;
@@ -56,6 +67,7 @@ export async function reference(league: LeagueCatalogEntry): Promise<Reference> 
         new Set(teams.map(t => t.id)).size !== teams.length) return result;
     result.teams = teams;
     result.fixtures = page.fixtures.allMatches.filter((m: Fixture) => m.home?.id && m.away?.id && m.status?.utcTime);
+    result.fixtures.push(...qualifiers);
     const link = page.stats.players.find((s: { participant?: { stat?: { name: string } } }) =>
       s.participant?.stat?.name === 'goals')?.fetchAllUrl;
     // Only request this league's published scoring file, never an arbitrary embedded URL.
@@ -93,6 +105,11 @@ const aliases: Record<string, number> = {
   'vpf-thep-xanh-nam-dinh': 109375, 'vpf-ha-noi': 179219, 'vpf-ninh-binh': 1235223,
   'vpf-dong-a-thanh-hoa': 179226, 'vpf-cong-an-tphcm': 179228, 'vpf-shb-da-nang': 179220,
   'vpf-the-cong-viettel': 743070, 'vpf-binh-phuoc': 614353,
+  // CAF preliminary entrants missing from the group table.
+  133224: 2137072, 20854: 1221932, 133215: 1659204, 18831: 161713, 17797: 102054,
+  7084: 4530, 22563: 1721920, 132908: 165110, 133210: 272441, 133216: 2137078,
+  19220: 7756, 19222: 435398, 18601: 106975, 133217: 2137065, 133218: 2137050,
+  132915: 1799390, 132934: 656285, 132909: 1142757, 132918: 164891, 132910: 1813917, 133213: 2136975,
   22522: 164739, 21361: 8542, 7111: 9756, 3393: 6223, 96: 9866, 90: 9783,
   8377: 8153, 19436: 101668, 132914: 1799393, 8392: 80591, 19221: 316652, 132911: 822400,
   132912: 102043, 18822: 164919, 132: 9823, 126: 8358, 3841: 8406, 10388: 8232,
@@ -149,7 +166,8 @@ export function eventTotals(matches: ParsedLeagueMatch[], standings: ParsedLeagu
 export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch[], standings: ParsedLeagueStanding[],
   summary: ParsedLeagueScorer[], ref: Reference, official?: Awaited<ReturnType<typeof officialScorer>>) {
   const vpf = !league.espnSlug;
-  const games = matches.filter(m => m.status === 'completed' && !/prelim|qualif/i.test(m.stage));
+  const caf = league.slug === 'caf-champions-league';
+  const games = matches.filter(m => m.status === 'completed' && (caf || !/prelim|qualif/i.test(m.stage)));
   const table = blank(standings.length);
   const results = blank(games.length);
   const clubs = new Map<number, ParsedLeagueStanding['team']>();
@@ -173,6 +191,17 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
     ids.set(r.team.sourceId, t.id);
     compare(table, r.team.name, [r.played,r.won,r.drawn,r.lost,r.gf+'-'+r.ga,r.points].join(' '),
       [t.played,t.wins,t.draws,t.losses,t.scoresStr,t.pts].join(' '));
+  }
+  if (caf) {
+    // Entrants eliminated before the group stage have no row in the main table.
+    const sides = ref.fixtures.flatMap(m => [m.home, m.away]);
+    for (const team of games.flatMap(m => [m.home,m.away])) {
+      if (ids.has(team.sourceId)) continue;
+      const alias = aliases[team.sourceId];
+      const hits = new Set(sides.filter(side => alias ? Number(side.id) === alias :
+        side.name && fold(side.name) === fold(team.name)).map(side => Number(side.id)));
+      if (hits.size === 1) ids.set(team.sourceId, [...hits][0]!);
+    }
   }
   for (const game of games) {
     const f = ref.fixtures.find(m => m.status.finished && !m.status.cancelled &&
@@ -210,6 +239,7 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
     checkedAt: new Date().toISOString(), url: ref.url, primary: vpf ? 'VPF' : 'ESPN',
     scoringBasis: vpf ? 'VPF' : events.length ? 'ESPN (events)' : 'ESPN',
     standings: table, matches: results, scorers: scoring,
+    qualifyingUrl: caf ? qualifyingUrl : undefined,
     official: official && selected.length ? { ...official, agrees: selected.some(p =>
       p.rank === 1 && fold(p.playerName) === fold(official.player) && p.goals === official.goals) } : undefined,
   };
