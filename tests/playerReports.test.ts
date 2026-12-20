@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { getLeagueBySlug } from '../src/constants/leagues';
 import { espnReport, vpfReport, type ReportGame } from '../src/ingestion/leagues/playerReports';
 import { refreshLeagueReports, storeReport } from '../src/ingestion/leagues/refreshAppearances';
+import { vpfPlayer } from '../src/ingestion/leagues/vpf';
 import { loadRosterForm } from '../src/services/rosterForm';
 import { comparisonPlayers, playerForm, playerLeaders } from '../src/services/playerForm';
 
@@ -88,6 +89,13 @@ it('counts confirmed VPF appearances and cards, leaving unpublished assists unkn
   const rows = vpfReport(doc,league,match);
   expect(rows).toHaveLength(22);
   expect(rows[1]).toMatchObject({yellow:1,assists:null,minutes:null});
+  const encoded = doc.replaceAll('/player/a1/', '/player/vo-huu-vie%cc%a3t-hoang/')
+    .replace('/player/vo-huu-vie%cc%a3t-hoang/', '/player/vo-huu-vie%CC%A3t-hoang/');
+  const verified = vpfReport(encoded,league,match);
+  expect(verified).toHaveLength(22);
+  expect(verified[1]).toMatchObject({id:'vpf-vo-huu-viẹt-hoang',yellow:1});
+  expect(vpfReport(encoded.replaceAll('%cc%a3','%2f'),league,match)).toEqual([]);
+  expect(vpfPlayer('<a href="/player/x%zz/?sid=154439">X</a>')).toBeNull();
   expect(vpfReport(doc.replaceAll('154439','130000'),league,match)).toEqual([]);
 });
 
@@ -197,12 +205,22 @@ it('uses supplied VPF results without fetching the season page twice and preserv
     (i?'Tiền đạo':'Thủ môn')+'</div>').join('');
   const doc = 'id="stab_main"<a href="/team/a/?sid=154439"><a href="/team/b/?sid=154439">' +
     'jsTblVerticalTimeLine<tr>'+link('a1')+'/yellow_card.png</tr></table>id="stab_squad"'+side('a')+side('b');
-  const fetcher = vi.fn().mockResolvedValue(new Response(doc));
+  const fetcher = vi.fn().mockImplementation(async () => new Response(doc));
   vi.stubGlobal('fetch',fetcher);
-  await refreshLeagueReports(db, getLeagueBySlug('v-league-1')!, [{
+  const vpf = getLeagueBySlug('v-league-1')!;
+  const calendar = [{
     sourceEventId:'vpf-a-vs-vpf-b',kickoffUtc:game.kickoff_utc,homeScore:0,awayScore:0,vpfReport:'a-vs-b',
-  }]);
+  }];
+  await refreshLeagueReports(db,vpf,calendar);
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher.mock.calls[0]?.[0]).toBe('https://vpf.vn/match/a-vs-b/');
   expect(sql.prepare('SELECT COUNT(*) n,COUNT(assists) a FROM league_appearances').get()).toMatchObject({n:22,a:0});
+  await refreshLeagueReports(db,vpf,calendar,true);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  sql.exec("UPDATE league_game_reports SET fetched_at=NULL, retry_at='2099-01-01'");
+  await refreshLeagueReports(db,vpf,[{...calendar[0]!, sourceEventId:'different'}],true);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await refreshLeagueReports(db,vpf,calendar,true);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(sql.prepare('SELECT COUNT(fetched_at) n FROM league_game_reports').get()).toMatchObject({n:1});
 });

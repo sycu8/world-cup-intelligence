@@ -1,3 +1,4 @@
+import { vpfPlayer } from './vpf';
 import { clubTeamId, type LeagueCatalogEntry } from '../../constants/leagues';
 
 export type ReportGame = {
@@ -82,15 +83,14 @@ export function vpfReport(html: string, league: LeagueCatalogEntry, game: Report
     m => clubTeamId(league, 'vpf-' + m[1])))];
   if (league.slug !== 'v-league-1' || league.season !== '2026-2027' || sides?.length !== 2 ||
       teams[0] !== game.home_team_id || teams[1] !== game.away_team_id) return [];
-  const player = /\/player\/([\w-]+)\/\?sid=154439">([^<]+)<\/a>/;
   const rows: Appearance[] = [];
   for (const [i,side] of sides.entries()) {
     for (const [group,part] of side.split('jo-squad-subs').entries()) {
       for (const row of part.split('class="jstable-row"').slice(1)) {
-        const p = row.match(player);
+        const p = vpfPlayer(row);
         if (!p || (group && !row.includes('/in-new.png'))) continue;
         const position = row.match(/<\/a>\s*<\/div>\s*<div class="jstable-cell">([^<]*)</)?.[1]?.trim() ?? '';
-        rows.push({ id: 'vpf-' + p[1], name: p[2]!.trim(), team: teams[i]!, position, starter: !group,
+        rows.push({ id: 'vpf-' + p.id, name: p.name, team: teams[i]!, position, starter: !group,
           minutes: null, goals: 0, assists: null, yellow: 0, red: 0, clean: null });
       }
     }
@@ -99,7 +99,7 @@ export function vpfReport(html: string, league: LeagueCatalogEntry, game: Report
   const events = timeline.split('jsTblVerticalTimeLine')[1]?.split('</table>')[0];
   if (!events) return [];
   for (const tr of events.split('<tr>').slice(1)) {
-    const id = tr.match(player)?.[1];
+    const id = vpfPlayer(tr)?.id;
     const p = rows.find(row => row.id === 'vpf-' + id);
     if (!p) continue;
     if (/\/(?:goal|penalty_goal)\.png/.test(tr)) p.goals!++;

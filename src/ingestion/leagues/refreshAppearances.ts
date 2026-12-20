@@ -47,16 +47,25 @@ export async function storeReport(db: D1Database, league: LeagueCatalogEntry, ga
   ]);
 }
 
-export async function refreshLeagueReports(db: D1Database, league: LeagueCatalogEntry, supplied?: VpfFixture[]) {
+export async function refreshLeagueReports(db: D1Database, league: LeagueCatalogEntry, supplied?: VpfFixture[],
+  retryUnverified = false) {
+  // Scoped repair after a parser fix. Only re-read the requested failed
+  // VPF rows, never a verified report or an unrelated match.
+  const retry = retryUnverified && league.slug === 'v-league-1';
+  if (retry && (!supplied?.length || supplied.length > 4)) throw new Error('Invalid VPF retry selection');
+  const eligible = retry
+    ? 'r.fetched_at IS NULL AND r.match_id IS NOT NULL AND r.season=? AND m.source_event_id IN (SELECT value FROM json_each(?))'
+    : '(r.match_id IS NULL OR r.season<>? OR r.retry_at<=?)';
   const { results } = await db.prepare(`SELECT m.id,m.source_event_id,m.kickoff_utc,m.home_team_id,m.away_team_id,
     m.home_score,m.away_score,h.name home,a.name away FROM matches m
     JOIN teams h ON h.id=m.home_team_id JOIN teams a ON a.id=m.away_team_id
     JOIN league_sync_state s ON s.tournament_id=m.tournament_id AND s.section='matches' AND s.season=?
     LEFT JOIN league_game_reports r ON r.match_id=m.id
     WHERE m.tournament_id=? AND m.status='completed' AND m.source_event_id NOT LIKE 'mock-%'
-    AND m.kickoff_utc>=? AND m.kickoff_utc<? AND (r.match_id IS NULL OR r.season<>? OR r.retry_at<=?)
+    AND m.kickoff_utc>=? AND m.kickoff_utc<? AND ${eligible}
     ORDER BY r.fetched_at IS NULL DESC,m.kickoff_utc DESC LIMIT 4`)
-    .bind(league.season,league.id,league.year+'-07-01',(league.year+1)+'-07-01',league.season,new Date().toISOString())
+    .bind(league.season,league.id,league.year+'-07-01',(league.year+1)+'-07-01',league.season,
+      retry ? JSON.stringify(supplied!.map(m => m.sourceEventId)) : new Date().toISOString())
     .all<ReportGame>();
   if (!results?.length) return;
   // Reuse the same season-validated feed as the results table. A failed
