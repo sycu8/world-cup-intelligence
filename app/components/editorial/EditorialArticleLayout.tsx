@@ -1,3 +1,4 @@
+import ArticleAd from './ArticleAd';
 import type { ReactNode } from 'react';
 import { useI18n } from '../../lib/i18n/I18nContext';
 import { formatLocalizedVersus } from '../../lib/i18n/stageLabels';
@@ -115,6 +116,7 @@ export function EditorialArticleLayout({
           )}
 
           <div className="editorial-prose max-w-none lg:max-w-editorial">{children}</div>
+          <ArticleAd key={title} />
         </article>
 
         {(stickyContext || sidebar) && (

@@ -83,7 +83,7 @@ app.use('*', async (c, next) => {
 
   c.res = new HTMLRewriter().on('head', {
     element(head) {
-      head.append('<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6538893349343636" crossorigin="anonymous"></script>', { html: true });
+      head.append('<script async fetchpriority="low" src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6538893349343636" crossorigin="anonymous"></script>', { html: true });
     },
   }).transform(c.res);
   c.res.headers.delete('etag');
