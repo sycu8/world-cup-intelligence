@@ -1,4 +1,5 @@
 import { LeagueMedia } from '../components/leagues/LeagueMedia';
+import { PlayerBoards } from '../components/leagues/PlayerBoards';
 import { SourceCheck } from '../components/leagues/SourceCheck';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -9,7 +10,7 @@ import { NewsArticleCard } from '../components/news/NewsArticleCard';
 import { useI18n } from '../lib/i18n/I18nContext';
 import type { LocaleKey } from '../lib/i18n/locales';
 
-type HubTab = 'overview' | 'standings' | 'scorers' | 'fixtures' | 'results' | 'news';
+type HubTab = 'overview' | 'standings' | 'scorers' | 'players' | 'fixtures' | 'results' | 'news';
 
 const TABS: { id: HubTab; key: LocaleKey }[] = [
   { id: 'overview', key: 'leagues.tabOverview' },
@@ -33,7 +34,7 @@ function LeagueHub({ slug }: { slug: string }) {
   const [error, setError] = useState<'missing' | 'offline' | null>(null);
   const [retry, setRetry] = useState(0);
   const [query, setQuery] = useSearchParams();
-  const tab = TABS.find(item => item.id === query.get('tab'))?.id ?? 'overview';
+  const tab = query.get('tab') === 'players' ? 'players' : TABS.find(item => item.id === query.get('tab'))?.id ?? 'overview';
   const [limit, setLimit] = useState(15);
   const overview = tab === 'overview';
   const open = (id: HubTab) => {
@@ -118,7 +119,7 @@ function LeagueHub({ slug }: { slug: string }) {
       {warning}
       {data.check && <SourceCheck check={data.check} source={data.feeds?.scorers?.source} />}
       <nav aria-label={vi ? 'Nội dung giải đấu' : 'League sections'}
-        className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-panel p-1 sm:flex">
+        className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-panel p-1 md:flex">
         {TABS.map(item => (
           <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
             onClick={() => open(item.id)}
@@ -127,6 +128,11 @@ function LeagueHub({ slug }: { slug: string }) {
             {t(item.key)}
           </button>
         ))}
+        <button type="button" aria-current={tab === 'players' ? 'page' : undefined}
+          onClick={() => open('players')} className={'col-span-3 min-h-11 rounded-lg px-2 text-sm font-medium md:flex-1 ' +
+            (tab === 'players' ? 'bg-cyan/15 text-cyan' : 'bg-panel2 text-foreground hover:text-cyan')}>
+          {vi ? 'Thống kê cầu thủ' : 'Player stats'}
+        </button>
       </nav>
       <div className={overview ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]' : ''}>
         {showTable && (
@@ -154,7 +160,7 @@ function LeagueHub({ slug }: { slug: string }) {
                       (row.rank === 1 ? 'bg-yellow/15 font-bold text-yellow' : 'text-muted')}>{row.rank}</span>
                     <LeagueMedia portrait name={row.playerName} src={row.photoUrl} />
                     <div className="min-w-0 [overflow-wrap:anywhere]">
-                      <p className="font-semibold">{row.playerName}</p>
+                      <Link to={'/players/' + encodeURIComponent(row.playerId)} className="font-semibold hover:text-cyan hover:underline">{row.playerName}</Link>
                       {row.teamName && <p className="text-xs text-muted">{row.teamName}</p>}
                     </div>
                     <strong className="rounded-lg bg-cyan/10 px-2 py-1 font-mono-data text-lg text-cyan">{row.goals}</strong>
@@ -163,9 +169,13 @@ function LeagueHub({ slug }: { slug: string }) {
               </ol>
             ) : <p className="mt-3 text-sm text-muted">{t('leagues.emptyScorers')}</p>}
             {stamp('scorers')}
+            {!overview && <button type="button" className="mt-2 min-h-11 text-sm text-cyan" onClick={() => open('players')}>
+              {vi ? 'Kiến tạo, thẻ phạt và giữ sạch lưới' : 'Assists, cards and clean sheets'} →
+            </button>}
             {overview && data.topScorers.length > 5 && more('scorers')}
           </section>
         )}
+        {tab === 'players' && <PlayerBoards slug={slug} vi={vi} />}
         {overview && (['fixtures', 'results'] as const).map(id => {
           const rows = id === 'results' ? data.results : fixtures;
           if (!rows.length && id === 'fixtures' && data.results.length) return null;

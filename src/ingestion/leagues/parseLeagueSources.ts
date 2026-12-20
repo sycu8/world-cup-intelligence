@@ -9,6 +9,7 @@ export type ParsedLeagueTeam = {
 
 export type ParsedLeagueMatch = {
   sourceEventId: string;
+  vpfReport?: string;
   kickoffUtc: string;
   kickoffTbd?: boolean;
   status: 'scheduled' | 'live' | 'completed' | 'postponed';
@@ -40,6 +41,7 @@ export type ParsedLeagueStanding = {
 
 export type ParsedLeagueScorer = {
   sourcePlayerId: string;
+  appearanceId?: string;
   photoUrl?: string;
   playerName: string;
   sourceTeamId: string | null;

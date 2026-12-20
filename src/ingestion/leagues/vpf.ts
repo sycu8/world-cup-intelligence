@@ -62,6 +62,7 @@ export function parseVpfCalendar(html: string): ParsedLeagueMatch[] {
         const completed = score !== 'v';
         const [homeScore, awayScore] = completed ? score.split('-').map(Number) : [0, 0];
         matches.push({
+          vpfReport: row.match(/\/match\/([\w-]+)\/">/)?.[1],
           sourceEventId: home.sourceId + '-vs-' + away.sourceId, kickoffUtc: new Date(kickoff).toISOString(),
           status: completed ? 'completed' : 'scheduled', minute: completed ? 90 : 0,
           home, away, homeScore, awayScore, matchweek: week, stage: 'Vòng ' + week,

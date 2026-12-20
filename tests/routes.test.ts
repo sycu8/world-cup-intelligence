@@ -259,10 +259,10 @@ describe('player routes', () => {
     expect(json.data.name).toBe('Test Player');
   });
 
-  it('GET /:playerId/form returns form stub', async () => {
-    const { res, json } = await jsonRoute<{ data: { formScore: number } }>(playerRoutes, '/p-test-1/form');
+  it('GET /:playerId/form leaves unverified minutes and rating unset', async () => {
+    const { res, json } = await jsonRoute<{ data: { formScore: number | null; minutesLast5: number | null; games: unknown[] } }>(playerRoutes, '/p-test-1/form');
     expect(res.status).toBe(200);
-    expect(json.data.formScore).toBeCloseTo(0.72);
+    expect(json.data).toMatchObject({ playerId: 'p-test-1', formScore: null, minutesLast5: null, games: [] });
   });
 });
 
