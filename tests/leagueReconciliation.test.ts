@@ -1,3 +1,4 @@
+import { catchUpDays } from '../src/ingestion/leagues/leagueApiClient';
 import { applyScoringPage, withHistory } from '../src/ingestion/leagues/goalHistory';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLeagueBySlug } from '../src/constants/leagues';
@@ -52,6 +53,29 @@ describe('league reconciliation', () => {
     expect(applyScoringPage(page, league, [{ ...game, awayScore: 1 }])).toEqual([]);
     expect(applyScoringPage(page, league, [game])).toHaveLength(1);
     expect(eventTotals([game], [standing])).toMatchObject([{ goals: 2 }]);
+  });
+
+  it('skips catch-up for complete seasons and always retries the most recent gap', () => {
+    expect(catchUpDays([])).toEqual([]);
+    expect(catchUpDays([match, match])).toEqual(['2026-12-19']);
+    const days = catchUpDays([match, { ...match, kickoffUtc: '2026-12-12' }, { ...match, kickoffUtc: '2026-11-01' }]);
+    expect(days).toHaveLength(2);
+    expect(days[0]).toBe('2026-12-19');
+    expect(days[1]).not.toBe(days[0]);
+  });
+
+  it('keeps cached goals out of the incoming snapshot and tolerates corrupt rows', async () => {
+    const fresh = { ...match, goals: undefined };
+    const row = { source_event_id: match.sourceEventId, kickoff_utc: match.kickoffUtc, stage: 'League',
+      home_team_id: 'team-liga-83', away_team_id: 'team-liga-1', home_name: 'Barcelona', away_name: 'Opponent',
+      home_score: 2, away_score: 0, goals: JSON.stringify(match.goals) };
+    const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: [row] }) }) }) } as unknown as D1Database;
+    expect((await withHistory(db, league, [fresh]))[0]?.goals).toEqual(match.goals);
+    expect(fresh.goals).toBeUndefined();
+    for (const invalid of ['{', '{}', '[null]', '[{"id":false}]']) {
+      row.goals = invalid;
+      expect((await withHistory(db, league, [fresh]))[0]?.goals).toBeUndefined();
+    }
   });
 
   it('retains history for rolling feeds and invalidates goals on a changed score', async () => {

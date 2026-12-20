@@ -8,6 +8,17 @@ type Stored = {
   home_name: string; away_name: string; home_score: number; away_score: number; goals: string | null;
 };
 
+function readGoals(raw: unknown): GoalList | undefined {
+  if (raw == null) return;
+  try {
+    const goals = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (Array.isArray(goals) && goals.every(g => g && typeof g === 'object' &&
+        (g.ownGoal === undefined || typeof g.ownGoal === 'boolean') &&
+        (g.ownGoal || (typeof g.id === 'string' && typeof g.name === 'string' && typeof g.teamId === 'string'))))
+      return goals;
+  } catch { /* A malformed entry needs a fresh scorecard. */ }
+}
+
 export function completeGoals(m: Game) {
   return m.status === 'completed' && m.goals?.length === m.homeScore + m.awayScore &&
     m.goals.every(g => g.ownGoal || (g.id && g.name && [m.home.sourceId, m.away.sourceId].includes(g.teamId ?? '')));
@@ -32,11 +43,11 @@ export async function withHistory(db: D1Database, league: LeagueCatalogEntry, fr
   for (const row of stored.results ?? []) {
     if (!row.home_team_id.startsWith(prefix) || !row.away_team_id.startsWith(prefix)) continue;
     const current = all.get(row.source_event_id);
-    const goals: GoalList | undefined = row.goals ? JSON.parse(row.goals) : undefined;
+    const goals = readGoals(row.goals);
     if (current?.status === 'completed') {
       if (!completeGoals(current) && current.homeScore === row.home_score && current.awayScore === row.away_score &&
         current.home.sourceId === row.home_team_id.slice(prefix.length) && current.away.sourceId === row.away_team_id.slice(prefix.length))
-        current.goals = goals;
+        all.set(row.source_event_id, { ...current, goals });
       continue;
     }
     all.set(row.source_event_id, {
