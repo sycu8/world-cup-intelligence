@@ -71,6 +71,25 @@ app.route('/api/analysis', analysisRoutes);
 app.route('/api/v1', publicApiRoutes);
 app.route('/api/admin', adminRoutes);
 
+// Rewrite the public response after cache lookup so UAT and native builds stay unchanged.
+app.use('*', async (c, next) => {
+  await next();
+  if (
+    c.req.method !== 'GET' || c.res.status !== 200 ||
+    !c.res.headers.get('content-type')?.toLowerCase().startsWith('text/html') ||
+    new URL(c.req.url).hostname !== 'pitchintel.orangecloud.vn' ||
+    /^\/(?:admin|api|oauth)(?:\/|$)/.test(c.req.path)
+  ) return;
+
+  c.res = new HTMLRewriter().on('head', {
+    element(head) {
+      head.append('<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6538893349343636" crossorigin="anonymous"></script>', { html: true });
+    },
+  }).transform(c.res);
+  c.res.headers.delete('etag');
+  c.res.headers.delete('content-length');
+});
+
 app.route('/', discoveryRoutes);
 
 app.get('/', async (c) => {
