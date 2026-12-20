@@ -24,6 +24,7 @@ export function SourceCheck({ check, source }: { check: Report; source?: string 
       <span className="ml-2 text-xs font-normal text-muted">{vi ? 'Chi tiết' : 'Details'}</span>
     </summary>
     <div className="space-y-2 pb-4 text-xs leading-relaxed text-muted">
+      {stale && <p className="text-yellow">{vi ? 'Lần đối chiếu gần nhất đã quá 1 giờ.' : 'Last comparison was over an hour ago.'}</p>}
       <p>{check.primary} · <a className="text-cyan underline" href={check.url} rel="noreferrer" target="_blank">FotMob</a> ·{' '}
         <time dateTime={check.checkedAt}>{new Date(check.checkedAt).toLocaleString(vi ? 'vi-VN' : 'en-GB')}</time></p>
       {sections.map((c,i) => <div key={labels[i]}>

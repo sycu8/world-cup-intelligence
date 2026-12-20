@@ -103,12 +103,21 @@ const displayNames: Record<number, string> = {
   1543684: 'Nguyễn Đình Bắc', 690317: 'Nguyễn Xuân Son', 863137: 'Đỗ Hoàng Hên',
   1162356: 'Nguyễn Hai Long', 819727: 'Nguyễn Quang Hải',
 };
-const playerAliases: Record<string,string> = {
-  leopereira: 'leoceara', papagaio: 'rafaelelias', oussamalamlaoui: 'oussamalamlioui',
-  rafaelson: 'nguyenxuanson', mitchellleebaker: 'mitchellbaker', tasosdouvikas: 'anastasiosdouvikas',
-  danielflorodasilva: 'danielpassira', leonardoarturdemelo: 'leoartur',
+// Provider IDs for known aliases. A same-team match is still required.
+const playerIds: Record<string, number> = {
+  226597: 690317, 3113443: 2106013, 259733: 863137, 319543: 876039, 201792: 558007,
+  271683: 931201, 377525: 1238150, 284623: 1013014, 5332162: 2452159, 202047: 1088133,
+  193010: 509151, 382839: 1656860, 362674: 1367618, 262071: 873270, 355113: 1504343,
+  'vpf-floro-da-silva-daniel': 1448027, 'vpf-leonardo-artur-de-melo': 449784,
 };
-const playerKey = (name: string) => playerAliases[fold(name)] ?? fold(name);
+
+function samePlayer(a: ParsedLeagueScorer, b: ParsedLeagueScorer) {
+  if (!a.sourceTeamId || a.sourceTeamId !== b.sourceTeamId) return false;
+  const [primary, other] = a.sourcePlayerId.startsWith('fm-') ? [b, a] : [a, b];
+  const id = playerIds[primary.sourcePlayerId];
+  return id ? other.sourcePlayerId === 'fm-' + id : fold(a.playerName) === fold(b.playerName);
+}
+
 const blank = (total: number): Comparison => ({ total, compared: 0, conflicts: [] });
 function compare(c: Comparison, name: string, actual: string | number, other: string | number) {
   c.compared++;
@@ -148,19 +157,18 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
     const alias = aliases[r.team.sourceId];
     const candidates = ref.teams.filter(t => alias ? t.id === alias : fold(t.name) === fold(r.team.name));
     const t = candidates[0];
-    if (candidates.length !== 1 || !t || clubs.has(t.id)) continue;
-    clubs.set(t.id, r.team);
-    ids.set(r.team.sourceId, t.id);
     // DNCG 17 Dec 2026, immediate one-point penalty. Do not deduct twice,
     // or apply a historic ruling after the second source removes it.
     // https://www.lfp.fr/article/decision-de-la-commission-de-controle-des-clubs-professionnels-du-17-12-2026
-    if (league.slug === 'ligue-1' && league.season === '2026-2027' && t.id === 8592 &&
-        t.deduction === -1 && t.played === r.played && t.pts === r.won * 3 + r.drawn - 1 &&
-        r.points === t.pts + 1) {
-      r.points = t.pts;
+    if (league.slug === 'ligue-1' && league.season === '2026-2027' && r.team.sourceId === '176' &&
+        (!t || (t.id === 8592 && t.deduction === -1)) && r.points === r.won * 3 + r.drawn) {
+      r.points--;
       standings.slice().sort((a,b) => b.points - a.points || b.gd - a.gd || b.gf - a.gf || a.rank - b.rank)
         .forEach((team,i) => { team.rank = i+1; });
     }
+    if (candidates.length !== 1 || !t || clubs.has(t.id)) continue;
+    clubs.set(t.id, r.team);
+    ids.set(r.team.sourceId, t.id);
     compare(table, r.team.name, [r.played,r.won,r.drawn,r.lost,r.gf+'-'+r.ga,r.points].join(' '),
       [t.played,t.wins,t.draws,t.losses,t.scoresStr,t.pts].join(' '));
   }
@@ -188,21 +196,20 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
   const selected = (useReference ? mapped : baseline).slice().sort((a,b) => b.goals - a.goals || a.playerName.localeCompare(b.playerName)).slice(0,12);
   const scoring = blank(selected.length);
   const scorers = selected.map(r => {
-    const hits = other.filter(p => p.sourceTeamId === r.sourceTeamId && playerKey(p.playerName) === playerKey(r.playerName));
+    const hits = other.filter(p => samePlayer(p,r));
     const hit = hits.length === 1 ? hits[0] : undefined;
     if (hit) compare(scoring, r.playerName, r.goals, hit.goals);
     return { ...r, photoUrl: r.photoUrl ?? hit?.photoUrl };
   });
   if (selected[0] && other[0] && !scoring.conflicts.length &&
-      !selected.some(p => p.rank === 1 && other.some(q => q.rank === 1 && p.sourceTeamId === q.sourceTeamId &&
-        playerKey(p.playerName) === playerKey(q.playerName) && p.goals === q.goals)))
+      !selected.some(p => p.rank === 1 && other.some(q => q.rank === 1 && samePlayer(p,q) && p.goals === q.goals)))
     scoring.conflicts.push(selected[0].playerName + ' / ' + other[0].playerName + ' · ' + selected[0].goals + ' / ' + other[0].goals);
   const report: LeagueCheck = {
     checkedAt: new Date().toISOString(), url: ref.url, primary: vpf ? 'VPF' : 'ESPN',
     scoringBasis: vpf ? 'VPF' : events.length ? 'ESPN (events)' : 'ESPN',
     standings: table, matches: results, scorers: scoring,
     official: official && selected.length ? { ...official, agrees: selected.some(p =>
-      p.rank === 1 && playerKey(p.playerName) === playerKey(official.player) && p.goals === official.goals) } : undefined,
+      p.rank === 1 && fold(p.playerName) === fold(official.player) && p.goals === official.goals) } : undefined,
   };
   return { report, scorers, scorerSource: useReference ? 'fotmob' : events.length ? 'espn-events' : vpf ? 'vpf' : 'espn' };
 }

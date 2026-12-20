@@ -136,7 +136,9 @@ export async function saveSnapshot(env: AppEnv, league: LeagueCatalogEntry, data
     if (r.scorers.conflicts.length || r.matches.conflicts.length || r.standings.conflicts.length || r.official?.agrees === false) {
       logError('league source discrepancy', { league: league.slug, report: JSON.stringify(r) });
     }
-    stmts.push(checkStatement(env, league, r));
+    // Retain the timestamp and alerts from the last comparison during outages.
+    if (r.standings.compared || r.scorers.compared || r.matches.compared || r.official)
+      stmts.push(checkStatement(env, league, r));
   }
   if (stmts.length) await db.batch(stmts);
 }
