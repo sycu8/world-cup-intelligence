@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import * as playersRepo from '../db/repositories/playersRepo';
+import { playerForm } from '../services/playerForm';
 import { WC2026_TOURNAMENT_ID } from '../constants/tournament';
 export const playerRoutes = new Hono<{ Bindings: AppEnv }>();
 
@@ -18,7 +19,8 @@ playerRoutes.get('/:playerId', async (c) => {
 playerRoutes.get('/:playerId/form', async (c) => {
   const player = await playersRepo.getPlayer(c.env.DB, c.req.param('playerId'));
   if (!player) return c.json({ error: 'Not found' }, 404);
-  return c.json({ data: { playerId: player.id, formScore: 0.72, minutesLast5: 420 } });
+  return c.json({ data: await playerForm(c.env.DB, player.id) }, 200,
+    { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=120' });
 });
 
 playerRoutes.get('/:playerId/events', async (c) => {

@@ -3,6 +3,7 @@ import type { AppEnv } from '../env';
 import { parseEnv } from '../env';
 import { buildLeagueCatalogPayload, buildLeagueHubPayload } from '../services/leaguePayload';
 import { getLeagueBySlug } from '../constants/leagues';
+import { playerLeaders } from '../services/playerForm';
 import {
   queueClubLeagueProbabilities,
   syncAllClubLeagues,
@@ -29,6 +30,13 @@ leagueRoutes.get('/:slug', async (c) => {
     200,
     { 'Cache-Control': 'public, max-age=20, stale-while-revalidate=40' },
   );
+});
+
+leagueRoutes.get('/:slug/player-stats', async (c) => {
+  const league = getLeagueBySlug(c.req.param('slug'));
+  if (!league || league.format === 'world_cup') return c.json({ error: 'Unknown club league' }, 404);
+  return c.json({ data: await playerLeaders(c.env.DB, league) }, 200,
+    { 'Cache-Control': 'public, max-age=120, stale-while-revalidate=300' });
 });
 
 leagueRoutes.post('/sync', async (c) => {

@@ -63,9 +63,9 @@ export function TopScorersPanel({ data, loading = false }: Props) {
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <span className="shrink-0 font-heading text-lg text-cyan">{entry.rank}</span>
                 {entry.photoUrl && <LeagueMedia portrait src={entry.photoUrl} name={entry.playerName} />}
-                <p className="min-w-0 shrink truncate text-sm font-medium text-foreground">
+                <a href={'/players/' + encodeURIComponent(entry.playerId)} className="min-w-0 shrink truncate text-sm font-medium text-foreground hover:underline">
                   {entry.playerName}
-                </p>
+                </a>
                 <TeamNameWithFlag
                   name={entry.teamName}
                   countryCode={entry.countryCode}

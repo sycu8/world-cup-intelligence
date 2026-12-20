@@ -1,4 +1,5 @@
 import type { LeagueCheck } from '../../src/ingestion/leagues/reconcile';
+import type { PlayerForm, PlayerLeaders } from '../../src/services/playerForm';
 import type { LocalizedString } from './briefingText';
 import { apiUrl } from './apiOrigin';
 
@@ -107,7 +108,9 @@ export const api = {
       data: SquadPlayer[];
     }>(`/teams/${id}/squad`),
   players: () => get<{ data: PlayerSummary[] }>('/players'),
-  player: (id: string) => get<{ data: PlayerSummary }>(`/players/${id}`),
+  player: (id: string) => get<{ data: PlayerSummary }>(`/players/${encodeURIComponent(id)}`),
+  playerForm: (id: string) => get<{ data: PlayerForm }>(`/players/${encodeURIComponent(id)}/form`),
+  playerStats: (slug: string) => get<{ data: PlayerLeaders }>(`/leagues/${encodeURIComponent(slug)}/player-stats`),
   search: (q: string) => get<{ data: Record<string, unknown[]> }>(`/search?q=${encodeURIComponent(q)}`),
   tournamentStandings: (year = 2026) =>
     get<{ data: GroupStandingsPayload }>(`/tournaments/${year}/standings`),

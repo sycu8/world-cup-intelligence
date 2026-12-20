@@ -30,6 +30,9 @@ export async function handleScheduledCron(
   }
 
   if (cron === '*/15 * * * *' || cron === 'every-15-min') {
+    if (ctx && env.MOCK_SOURCES === 'false') {
+      ctx.waitUntil(import('../ingestion/leagues/refreshAppearances').then(m => m.refreshAppearances(env.DB)));
+    }
     if (env.INGEST_QUEUE) {
       await env.INGEST_QUEUE.send({
         type: 'refresh_live_probabilities',

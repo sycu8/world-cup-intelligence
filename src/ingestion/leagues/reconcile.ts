@@ -240,7 +240,8 @@ export function reconcile(league: LeagueCatalogEntry, matches: ParsedLeagueMatch
       }
       compare(scoring, r.playerName, r.goals, hit.goals);
     }
-    return { ...r, photoUrl: r.photoUrl ?? hit?.photoUrl };
+    return { ...r, photoUrl: r.photoUrl ?? hit?.photoUrl,
+      appearanceId: useReference ? hit?.sourcePlayerId : r.sourcePlayerId };
   });
   if (selected[0] && other[0] && !scoring.conflicts.length &&
       !selected.some(p => p.rank === 1 && other.some(q => q.rank === 1 && samePlayer(p,q) && p.goals === q.goals))) {

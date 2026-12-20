@@ -124,14 +124,15 @@ export async function saveSnapshot(env: AppEnv, league: LeagueCatalogEntry, data
     const rows = JSON.stringify(data.scorers.map(r => [
       'player-' + league.slug + '-' + r.sourcePlayerId, r.sourceTeamId ? clubTeamId(league, r.sourceTeamId) : null,
       r.playerName, r.teamName, r.goals, r.rank, r.photoUrl ?? null,
+      r.appearanceId ? 'player-' + league.slug + '-' + r.appearanceId : null,
     ]));
     stmts.push(
       db.prepare(`INSERT INTO players (id,primary_team_id,name,club,profile_status)
         SELECT value->>0,value->>1,value->>2,value->>3,'active' FROM json_each(?) WHERE true
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,club=excluded.club,primary_team_id=excluded.primary_team_id`).bind(rows),
       db.prepare('DELETE FROM league_scorers WHERE tournament_id=?').bind(league.id),
-      db.prepare(`INSERT INTO league_scorers (tournament_id,player_id,team_id,player_name,team_name,goals,rank,photo_url,updated_at)
-        SELECT ?,value->>0,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6,? FROM json_each(?)`).bind(league.id, now, rows),
+      db.prepare(`INSERT INTO league_scorers (tournament_id,player_id,team_id,player_name,team_name,goals,rank,photo_url,appearance_id,updated_at)
+        SELECT ?,value->>0,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6,value->>7,? FROM json_each(?)`).bind(league.id, now, rows),
       stamp('scorers'),
     );
   }
