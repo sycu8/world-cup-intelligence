@@ -3,7 +3,8 @@ import { useI18n } from '../../lib/i18n/I18nContext';
 
 type Report = NonNullable<LeagueHubPayload['check']>;
 export function hasAlert(check: Report) {
-  return check.official?.agrees === false || [check.standings,check.scorers,check.matches].some(c => c.conflicts.length);
+  return !!check.pendingScorerAlerts?.length || check.official?.agrees === false ||
+    [check.standings,check.scorers,check.matches].some(c => c.conflicts.length);
 }
 
 export function SourceCheck({ check, source }: { check: Report; source?: string }) {
@@ -44,6 +45,13 @@ export function SourceCheck({ check, source }: { check: Report; source?: string 
         <a href={official.url} target="_blank" rel="noreferrer" className="underline">{official.name}</a>
         {' · '}{official.player} · {official.goals} {vi ? 'bàn' : 'goals'}
       </p>}
+      {check.pendingScorerAlerts?.map(({ checkedAt, source, detail }) => (
+        <p key={source + detail} className="text-yellow">
+          {vi ? 'Chênh lệch trước đó, đang chờ đối chiếu lại' : 'Previous discrepancy awaiting a new comparison'}
+          {' · '}<time dateTime={checkedAt}>{new Date(checkedAt).toLocaleString(vi ? 'vi-VN' : 'en-GB')}</time>
+          {' · '}{source} · {detail}
+        </p>
+      ))}
       <p>{vi ? 'Số đã đối chiếu / số bản ghi nhận được. Bảng thống kê có thể cập nhật chậm hơn trận đấu.'
         : 'Compared / received. Statistics may lag the latest match.'}</p>
     </div>
