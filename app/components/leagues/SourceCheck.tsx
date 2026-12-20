@@ -28,6 +28,9 @@ export function SourceCheck({ check, source }: { check: Report; source?: string 
       {stale && <p className="text-yellow">{vi ? 'Lần đối chiếu gần nhất đã quá 1 giờ.' : 'Last comparison was over an hour ago.'}</p>}
       <p>{check.primary} · <a className="text-cyan underline" href={check.url} rel="noreferrer" target="_blank">FotMob</a> ·{' '}
         <time dateTime={check.checkedAt}>{new Date(check.checkedAt).toLocaleString(vi ? 'vi-VN' : 'en-GB')}</time></p>
+      {check.qualifyingUrl && <a className="inline-block text-cyan underline" href={check.qualifyingUrl} target="_blank" rel="noreferrer">
+        {vi ? 'Kết quả vòng sơ loại CAF' : 'CAF qualifying results'}
+      </a>}
       {sections.map((c,i) => <div key={labels[i]}>
         <strong className="text-foreground">{labels[i]} · {c.total ? c.compared + '/' + c.total : '—'}</strong>
         {' '}{i === 2 ? (source === 'fotmob' ? 'FotMob / ' + goals : goals + ' / FotMob') : check.primary + ' / FotMob'}
@@ -41,8 +44,8 @@ export function SourceCheck({ check, source }: { check: Report; source?: string 
         <a href={official.url} target="_blank" rel="noreferrer" className="underline">{official.name}</a>
         {' · '}{official.player} · {official.goals} {vi ? 'bàn' : 'goals'}
       </p>}
-      <p>{vi ? 'Số đã đối chiếu / số bản ghi nhận được. Kết quả tính từ vòng bảng hoặc giai đoạn chính. Bảng thống kê có thể cập nhật chậm hơn trận đấu.'
-        : 'Compared / received. Results cover the main stage onwards. Statistics may lag the latest match.'}</p>
+      <p>{vi ? 'Số đã đối chiếu / số bản ghi nhận được. Bảng thống kê có thể cập nhật chậm hơn trận đấu.'
+        : 'Compared / received. Statistics may lag the latest match.'}</p>
     </div>
   </details>;
 }
