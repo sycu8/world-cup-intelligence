@@ -84,23 +84,23 @@ export async function saveSnapshot(env: AppEnv, league: LeagueCatalogEntry, data
     const rows = data.matches.slice(i, i + 80).map(m => [
       clubMatchId(league, m.sourceEventId), m.stage, m.groupCode,
       clubTeamId(league, m.home.sourceId), clubTeamId(league, m.away.sourceId),
-      m.kickoffUtc, m.status, m.minute, m.homeScore, m.awayScore, m.sourceEventId, m.matchweek,
+      m.kickoffUtc, m.status, m.minute, m.homeScore, m.awayScore, m.sourceEventId, m.matchweek, Number(!!m.kickoffTbd),
     ]);
     stmts.push(db.prepare(
       `INSERT INTO matches (id,tournament_id,stage,group_code,home_team_id,away_team_id,
-          kickoff_utc,status,minute,home_score,away_score,source_event_id,matchweek,updated_at)
+          kickoff_utc,status,minute,home_score,away_score,source_event_id,matchweek,kickoff_tbd,updated_at)
        SELECT value->>0,?,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6,
-              value->>7,value->>8,value->>9,value->>10,value->>11,? FROM json_each(?) WHERE true
+              value->>7,value->>8,value->>9,value->>10,value->>11,value->>12,? FROM json_each(?) WHERE true
        ON CONFLICT(id) DO UPDATE SET stage=excluded.stage,group_code=excluded.group_code,
           home_team_id=excluded.home_team_id,away_team_id=excluded.away_team_id,
           kickoff_utc=excluded.kickoff_utc,status=excluded.status,minute=excluded.minute,
-          home_score=excluded.home_score,away_score=excluded.away_score,matchweek=excluded.matchweek,
+          home_score=excluded.home_score,away_score=excluded.away_score,matchweek=excluded.matchweek,kickoff_tbd=excluded.kickoff_tbd,
           updated_at=excluded.updated_at
        WHERE (matches.status <> 'completed' OR excluded.status='completed')
          AND (matches.status='live' OR (matches.stage,matches.group_code,matches.home_team_id,matches.away_team_id,
-             matches.kickoff_utc,matches.status,matches.minute,matches.home_score,matches.away_score,matches.matchweek)
+             matches.kickoff_utc,matches.status,matches.minute,matches.home_score,matches.away_score,matches.matchweek,matches.kickoff_tbd)
           IS NOT (excluded.stage,excluded.group_code,excluded.home_team_id,excluded.away_team_id,
-             excluded.kickoff_utc,excluded.status,excluded.minute,excluded.home_score,excluded.away_score,excluded.matchweek))`,
+             excluded.kickoff_utc,excluded.status,excluded.minute,excluded.home_score,excluded.away_score,excluded.matchweek,excluded.kickoff_tbd))`,
     ).bind(league.id, now, JSON.stringify(rows)));
   }
   if (data.matches.length) stmts.push(stamp('matches'));

@@ -15,3 +15,6 @@ CREATE TABLE league_checks (
   report TEXT NOT NULL CHECK(json_valid(report)),
   PRIMARY KEY(tournament_id, season)
 );
+
+-- Providers may use placeholder timestamps for future rounds.
+ALTER TABLE matches ADD COLUMN kickoff_tbd INTEGER NOT NULL DEFAULT 0 CHECK(kickoff_tbd IN (0,1));

@@ -10,6 +10,7 @@ export type ParsedLeagueTeam = {
 export type ParsedLeagueMatch = {
   sourceEventId: string;
   kickoffUtc: string;
+  kickoffTbd?: boolean;
   status: 'scheduled' | 'live' | 'completed' | 'postponed';
   minute: number;
   home: ParsedLeagueTeam;
@@ -79,6 +80,7 @@ type EspnEvent = {
       displayClock?: string;
       period?: number;
     };
+    timeValid?: boolean;
     details?: { scoringPlay?: boolean; shootout?: boolean; ownGoal?: boolean; team?: { id: string };
       athletesInvolved?: { id: string; displayName: string }[] }[];
     competitors?: EspnCompetitor[];
@@ -154,6 +156,7 @@ export function parseEspnScoreboardEvents(payload: unknown, seasonYear?: number)
     matches.push({
       sourceEventId: String(event.id),
       kickoffUtc: new Date(event.date).toISOString(),
+      kickoffTbd: statusType.state === 'pre' && (competition.timeValid === false || /\bTBD\b/i.test(statusType.detail ?? '')),
       status: postponed ? 'postponed' : mapEspnStatus(statusType.state, statusType.completed),
       minute: statusType.state === 'pre' ? 0 : parseMinute(statusType?.detail, competition.status?.displayClock, competition.status?.period),
       home: teamFromCompetitor(homeC, 'Home'),

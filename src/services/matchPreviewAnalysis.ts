@@ -71,6 +71,7 @@ export type MatchPreviewAnalysis = {
   stage: string | null;
   groupCode: string | null;
   kickoffUtc: string;
+  kickoffTbd?: boolean;
   home: TeamPreviewSide;
   away: TeamPreviewSide;
   summary: LocalizedLine;
@@ -145,6 +146,7 @@ function ruleBasedPreview(
     stage: string | null;
     groupCode: string | null;
     kickoffUtc: string;
+    kickoffTbd?: boolean;
     groupFixtures: { home: string; away: string }[];
   },
   home: TeamPreviewSide,
@@ -266,6 +268,7 @@ function ruleBasedPreview(
     stage: meta.stage,
     groupCode: meta.groupCode,
     kickoffUtc: meta.kickoffUtc,
+    kickoffTbd: meta.kickoffTbd,
     home,
     away,
     summary,
@@ -357,6 +360,7 @@ export async function buildMatchPreviewContext(env: AppEnv, matchId: string) {
     meta: {
       stage: match.stage,
       groupCode: match.group_code,
+      kickoffTbd: Boolean(match.kickoff_tbd),
       kickoffUtc: match.kickoff_utc ?? '2026-06-11T19:00:00Z',
       groupFixtures: groupCtx.fixtures,
     },

@@ -137,6 +137,7 @@ export type HistoryMatch = {
   home_team_id?: string;
   away_team_id?: string;
   kickoff_utc: string;
+  kickoff_tbd?: number;
   stage: string | null;
   home_name: string;
   away_name: string;
@@ -236,6 +237,7 @@ export type ScheduleMatch = {
   id: string;
   slug?: string;
   kickoff_utc: string;
+  kickoff_tbd?: number;
   status: string;
   stage?: string;
   group_code?: string;
@@ -435,6 +437,7 @@ export type MatchSummary = {
   away_score: number;
   minute?: number;
   kickoff_utc?: string;
+  kickoff_tbd?: number;
   stage?: string;
   scoreDetail?: MatchScoreDetail | null;
 };
@@ -677,6 +680,7 @@ export type MatchPreviewAnalysis = {
   stage: string | null;
   groupCode: string | null;
   kickoffUtc: string;
+  kickoffTbd?: boolean;
   home: MatchPreviewSidePreview;
   away: MatchPreviewSidePreview;
   summary: LocalizedString;

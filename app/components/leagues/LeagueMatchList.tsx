@@ -19,7 +19,7 @@ type Props = {
 };
 
 export function LeagueMatchList({ matches, crests = {}, probs = {}, emptyKey = 'leagues.emptyMatches' }: Props) {
-  const { t } = useI18n();
+  const { t, mode } = useI18n();
   if (!matches.length) {
     return <p className="text-sm text-muted">{t(emptyKey)}</p>;
   }
@@ -47,7 +47,10 @@ export function LeagueMatchList({ matches, crests = {}, probs = {}, emptyKey = '
                   ))}
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  <MatchKickoffDisplay kickoffUtc={match.kickoff_utc} showDate inlineDate showLocalReference={false} showGmt7Label />
+                  {match.kickoff_tbd ? <span className="text-yellow">
+                    {new Date(match.kickoff_utc).toLocaleDateString(mode === 'vi' ? 'vi-VN' : 'en-GB', { timeZone: 'UTC' })}
+                    {' · '}{mode === 'vi' ? 'Lịch dự kiến, chưa chốt giờ' : 'Provisional date, time TBC'}
+                  </span> : <MatchKickoffDisplay kickoffUtc={match.kickoff_utc} showDate inlineDate showLocalReference={false} showGmt7Label />}
                   {match.stage && !/^(?:\d{4}|regular season|league)/i.test(match.stage) ? ` · ${match.stage}` : ''}
                 </p>
               </div>

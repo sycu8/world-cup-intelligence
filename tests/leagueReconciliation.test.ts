@@ -21,6 +21,15 @@ const ref = { teams: [{ id: 8634, name: 'Barcelona', played: 1, wins: 1, draws: 
 describe('league reconciliation', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('marks placeholder kickoff times as unconfirmed', () => {
+    const games = parseEspnScoreboardEvents({ events: [{
+      id: 'tbc', date: '2027-01-17T20:00Z', competitions: [{ timeValid: false, status: { type: { state: 'pre' } },
+        competitors: [{ team: { id: 'a', displayName: 'A' } }, { team: { id: 'b', displayName: 'B' } }] }],
+    }] });
+    expect(games[0]?.kickoffTbd).toBe(true);
+    expect(match.kickoffTbd).toBe(false);
+  });
+
   it('requires complete match coverage and excludes shootouts, qualifiers and own goals', () => {
     expect(eventTotals([match, { ...match, stage: 'first preliminary round' }], [standing]))
       .toMatchObject([{ playerName: 'Raphinha', goals: 1 }]);

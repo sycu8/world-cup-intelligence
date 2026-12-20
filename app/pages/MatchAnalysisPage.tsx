@@ -135,7 +135,7 @@ export function MatchAnalysisPage() {
       .replace('{a}', t('common.abbrAway'))
       .replace('{ap}', pct(prob.awayWinProb));
 
-  const kickoffLabel =
+  const kickoffLabel = match?.kickoff_tbd ? (mode === 'vi' ? 'Chưa chốt giờ thi đấu' : 'Kickoff time TBC') :
     match?.kickoff_utc &&
     formatKickoffDateTime(match.kickoff_utc, getViewerLocale(mode === 'en' ? 'en' : 'vi-VN'), {
       weekday: 'long',
