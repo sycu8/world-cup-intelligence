@@ -42,7 +42,7 @@ export function createMockDb(handlers: {
     };
     return stmt;
   });
-  return { prepare } as unknown as AppEnv['DB'];
+  return { prepare, batch: async (statements: D1PreparedStatement[]) => Promise.all(statements.map(s => s.run())) } as unknown as AppEnv['DB'];
 }
 
 export function createMockEnv(overrides: Partial<AppEnv> = {}): AppEnv {

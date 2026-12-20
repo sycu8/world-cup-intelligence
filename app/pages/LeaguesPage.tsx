@@ -5,7 +5,7 @@ import { Bilingual } from '../components/i18n/Bilingual';
 import { useI18n } from '../lib/i18n/I18nContext';
 
 export function LeaguesPage() {
-  const { t, mode } = useI18n();
+  const { t } = useI18n();
   const [data, setData] = useState<LeagueCatalogPayload | null>(null);
   const [error, setError] = useState(false);
 
@@ -32,18 +32,11 @@ export function LeaguesPage() {
         </section>
       ) : null}
 
-      {data?.regions.map((region) => (
-        <section key={region.region}>
-          <h2 className="mb-3 font-heading text-xl">
-            {mode === 'vi' ? region.label.vi : region.label.en}
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {region.leagues.map((league) => (
-              <LeagueCard key={league.id} league={league} />
-            ))}
-          </div>
-        </section>
-      ))}
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {data?.regions.flatMap(region => region.leagues).map(league => (
+          <LeagueCard key={league.id} league={league} />
+        ))}
+      </section>
     </div>
   );
 }

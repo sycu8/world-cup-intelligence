@@ -920,5 +920,6 @@ export type LeagueHubPayload = {
     goals: number;
   }[];
   teams: { id: string; name: string; shortName: string | null; countryCode: string | null }[];
+  feeds?: Partial<Record<'matches' | 'standings' | 'scorers', { source: string; updatedAt: string }>>;
   lastSync: string | null;
 };

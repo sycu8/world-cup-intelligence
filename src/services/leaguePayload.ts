@@ -12,7 +12,7 @@ import {
 import { WC2026_TOURNAMENT_ID } from '../constants/tournament';
 import { attachSlugToScheduleRow } from './matchRef';
 import { fetchHotNewsArticlesForTournament } from './newsListPayload';
-import { buildSchedulePayload } from './schedulePayload';
+import { buildSchedulePayload, visibleClubMatches } from './schedulePayload';
 import { buildTournamentMatchProbabilitiesPayload } from './tournamentMatchProbabilities';
 
 export type LeagueCatalogCard = LeagueCatalogEntry & {
@@ -69,6 +69,7 @@ export type LeagueHubPayload = {
     goals: number;
   }[];
   teams: { id: string; name: string; shortName: string | null; countryCode: string | null }[];
+  feeds?: Partial<Record<'matches' | 'standings' | 'scorers', { source: string; updatedAt: string }>>;
   lastSync: string | null;
 };
 
@@ -78,7 +79,7 @@ async function countByStatus(env: AppEnv, tournamentId: string): Promise<{
   completed: number;
 }> {
   const { results } = await env.DB.prepare(
-    `SELECT status, COUNT(*) AS n FROM matches WHERE tournament_id = ? GROUP BY status`,
+    `SELECT status, COUNT(*) AS n FROM matches WHERE tournament_id = ? ${tournamentId === WC2026_TOURNAMENT_ID ? '' : visibleClubMatches} GROUP BY status`,
   )
     .bind(tournamentId)
     .all<{ status: string; n: number }>();
@@ -127,7 +128,7 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
   const league = getLeagueBySlug(slug);
   if (!league || league.format === 'world_cup') return null;
 
-  const [standingsResult, schedule, news, scorersResult, teamsResult, probsPayload, lastSync] = await Promise.all([
+  const [standingsResult, schedule, news, scorersResult, teamsResult, probsPayload, sync] = await Promise.all([
     env.DB.prepare(
       `SELECT r.*, t.name AS team_name, t.short_name, t.country_code, t.crest_url
        FROM league_table_rows r
@@ -158,8 +159,8 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
     env.DB.prepare(
       `SELECT player_id, player_name, team_id, team_name, goals, rank
        FROM league_scorers
-       WHERE tournament_id = ?
-       ORDER BY rank ASC, goals DESC
+       WHERE tournament_id = ? AND player_id NOT LIKE '%-mock-%' AND goals > 0
+       ORDER BY goals DESC, player_name ASC
        LIMIT 12`,
     )
       .bind(league.id)
@@ -182,14 +183,19 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
       .bind(league.id)
       .all<{ id: string; name: string; short_name: string | null; country_code: string | null }>(),
     buildTournamentMatchProbabilitiesPayload(env, league.id, {
-      skipInlineFill: false,
-      scheduleBackgroundFill: true,
+      skipInlineFill: true,
+      scheduleBackgroundFill: false,
     }),
-    env.KV.get('meta:last_league_sync'),
+    env.DB.prepare(`SELECT section,source,updated_at FROM league_sync_state
+      WHERE tournament_id=? AND season=? AND source IN ('espn','vpf')`)
+      .bind(league.id, league.season).all<{ section: string; source: string; updated_at: string }>(),
   ]);
 
+  const feeds = Object.fromEntries((sync.results ?? []).map(row =>
+    [row.section, { source: row.source, updatedAt: row.updated_at }]));
+  const lastSync = Object.values(feeds).map(row => row.updatedAt).sort().at(-1) ?? null;
   const standings: Record<string, LeagueStandingView[]> = {};
-  for (const row of standingsResult.results ?? []) {
+  for (const row of feeds.standings ? standingsResult.results ?? [] : []) {
     const key = row.group_code || 'table';
     if (!standings[key]) standings[key] = [];
     standings[key].push({
@@ -215,11 +221,9 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
   const live = matches.filter((m) => m.status === 'live').map((m) => attachSlugToScheduleRow(m));
   const upcoming = matches
     .filter((m) => m.status === 'scheduled')
-    .slice(0, 12)
     .map((m) => attachSlugToScheduleRow(m));
   const results = matches
     .filter((m) => m.status === 'completed' || m.status === 'finished')
-    .slice(-12)
     .reverse()
     .map((m) => attachSlugToScheduleRow(m));
 
@@ -232,7 +236,7 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
     results,
     matchProbabilities: probsPayload.data,
     news,
-    topScorers: (scorersResult.results ?? []).map((row, index) => ({
+    topScorers: (feeds.scorers ? scorersResult.results ?? [] : []).map((row, index) => ({
       rank: row.rank ?? index + 1,
       playerId: row.player_id,
       playerName: row.player_name,
@@ -240,13 +244,13 @@ export async function buildLeagueHubPayload(env: AppEnv, slug: string): Promise<
       teamName: row.team_name,
       goals: row.goals,
     })),
-    teams: (teamsResult.results ?? []).map((t) => ({
+    teams: (feeds.standings ? teamsResult.results ?? [] : []).map((t) => ({
       id: t.id,
       name: t.name,
       shortName: t.short_name,
       countryCode: t.country_code,
     })),
-    lastSync,
+    feeds, lastSync,
   };
 }
 

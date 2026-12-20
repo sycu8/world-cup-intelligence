@@ -67,12 +67,13 @@ type EspnCompetitor = {
 };
 
 type EspnEvent = {
+  season?: { year?: number; slug?: string };
   id?: string;
   date?: string;
   week?: { number?: number; text?: string };
   competitions?: {
     status?: {
-      type?: { state?: string; completed?: boolean; detail?: string; shortDetail?: string };
+      type?: { name?: string; state?: string; completed?: boolean; detail?: string; shortDetail?: string };
       displayClock?: string;
       period?: number;
     };
@@ -117,17 +118,23 @@ function teamFromCompetitor(c: EspnCompetitor | undefined, fallbackName: string)
   };
 }
 
-export function parseEspnScoreboardEvents(payload: unknown): ParsedLeagueMatch[] {
+export function parseEspnScoreboardEvents(payload: unknown, seasonYear?: number): ParsedLeagueMatch[] {
   const events = (payload as { events?: EspnEvent[] } | null)?.events ?? [];
   const matches: ParsedLeagueMatch[] = [];
   for (const event of events) {
     const competition = event.competitions?.[0];
-    if (!event.id || !competition) continue;
+    if (!event.id || !competition || !event.date || !Number.isFinite(Date.parse(event.date))) continue;
+    if (seasonYear && event.season?.year !== seasonYear) continue;
     const competitors = competition.competitors ?? [];
     const homeC = competitors.find((c) => c.homeAway === 'home') ?? competitors[0];
     const awayC = competitors.find((c) => c.homeAway === 'away') ?? competitors[1];
     if (!homeC || !awayC) continue;
     const statusType = competition.status?.type;
+    if (!homeC.team?.id || !awayC.team?.id || homeC.team.id === awayC.team.id ||
+        !homeC.team.displayName || !awayC.team.displayName || !statusType?.state ||
+        !['pre', 'in', 'post'].includes(statusType.state) ||
+        /cancel|postpon|suspend|abandon/i.test(statusType.name ?? '')) continue;
+    if (statusType.state !== 'pre' && [homeC, awayC].some(c => !/^\d+$/.test(String(c.score)))) continue;
     const week = event.week?.number ?? null;
     const groupHint =
       event.grouping?.displayName ??
@@ -139,12 +146,12 @@ export function parseEspnScoreboardEvents(payload: unknown): ParsedLeagueMatch[]
       ? `Round ${week}`
       : groupCode
         ? 'Group'
-        : (event.week?.text ?? competition.notes?.[0]?.headline ?? 'League');
+        : (event.week?.text ?? event.season?.slug?.replace(/-/g, ' ') ?? 'League');
     matches.push({
       sourceEventId: String(event.id),
-      kickoffUtc: event.date ? new Date(event.date).toISOString() : new Date().toISOString(),
+      kickoffUtc: new Date(event.date).toISOString(),
       status: mapEspnStatus(statusType?.state, statusType?.completed),
-      minute: parseMinute(statusType?.detail, competition.status?.displayClock, competition.status?.period),
+      minute: statusType.state === 'pre' ? 0 : parseMinute(statusType?.detail, competition.status?.displayClock, competition.status?.period),
       home: teamFromCompetitor(homeC, 'Home'),
       away: teamFromCompetitor(awayC, 'Away'),
       homeScore: num(homeC.score),
@@ -230,27 +237,61 @@ export function parseEspnStandings(payload: unknown): ParsedLeagueStanding[] {
   return rows;
 }
 
+export function rankScorers(rows: ParsedLeagueScorer[]): ParsedLeagueScorer[] {
+  const unique = new Map<string, ParsedLeagueScorer>();
+  for (const row of rows) {
+    if (!row.sourcePlayerId || !row.playerName.trim() || !row.sourceTeamId || !row.teamName?.trim() ||
+        /mock|^player \d+$|^nguy[eễ]n v[aă]n a$/iu.test(row.playerName.trim()) ||
+        !Number.isSafeInteger(row.goals) || row.goals <= 0) continue;
+    const prev = unique.get(row.sourcePlayerId);
+    if (prev && (prev.goals !== row.goals || prev.sourceTeamId !== row.sourceTeamId)) return [];
+    unique.set(row.sourcePlayerId, row);
+  }
+  const sorted = [...unique.values()].sort((a, b) => b.goals - a.goals);
+  let rank = 0;
+  return sorted.map((row, i) => {
+    if (row.goals !== sorted[i - 1]?.goals) rank = i + 1;
+    return { ...row, rank };
+  });
+}
+
 export function parseEspnLeaders(payload: unknown): ParsedLeagueScorer[] {
-  const categories = (payload as { leaders?: { name?: string; abbreviation?: string; leaders?: unknown[] }[] } | null)
-    ?.leaders ?? [];
-  const scorers =
-    categories.find((c) => /scor|goal/i.test(`${c.name ?? ''} ${c.abbreviation ?? ''}`))?.leaders ??
-    categories[0]?.leaders ??
-    [];
-  return (scorers as {
-    athlete?: { id?: string; displayName?: string };
-    team?: { id?: string; displayName?: string };
-    value?: number | string;
-  }[])
-    .map((row, index) => ({
-      sourcePlayerId: String(row.athlete?.id ?? `${row.athlete?.displayName ?? 'player'}-${index}`),
-      playerName: row.athlete?.displayName ?? `Player ${index + 1}`,
-      sourceTeamId: row.team?.id ? String(row.team.id) : null,
-      teamName: row.team?.displayName ?? null,
-      goals: num(row.value),
-      rank: index + 1,
-    }))
-    .filter((row) => row.playerName);
+  type Leader = { athlete?: { id?: string; displayName?: string }; team?: { id?: string; displayName?: string }; value?: unknown };
+  const categories = (payload as { leaders?: { name?: string; leaders?: Leader[] }[] } | null)?.leaders;
+  const goals = categories?.find(c => /^(scorers|goals|totalGoals|top scorers)$/i.test(c.name ?? ''));
+  return rankScorers((goals?.leaders ?? []).map(row => ({
+    sourcePlayerId: row.athlete?.id ?? '', playerName: row.athlete?.displayName ?? '',
+    sourceTeamId: row.team?.id ?? null, teamName: row.team?.displayName ?? null, goals: num(row.value), rank: 0,
+  })));
+}
+
+/** Read the structured ESPN scoring table. Never evaluate the embedded page script. */
+export function parseEspnScoringPage(html: string, slug: string, year: number): ParsedLeagueScorer[] {
+  if (!html.includes('/soccer/stats/_/league/' + slug + '/season/' + year + '"')) return [];
+  const state = html.split("window['__espnfitt__']=")[1]?.split('</script>')[0]?.trim().replace(/;$/, '');
+  if (!state) return [];
+  try {
+    const stats = JSON.parse(state).page.content.statistics;
+    if (!stats.pageTitle.includes('Scoring Stats - ' + year)) return [];
+    const index = stats.tables.findIndex((t: { style: string }) => t.style === 'top-score-table');
+    const columns = stats.tables[index].headers.map((h: { type: string }) => h.type);
+    const rows: ParsedLeagueScorer[] = [];
+    for (const row of stats.tableRows[index]) {
+      const player = row[columns.indexOf('athlete')];
+      const team = row[columns.indexOf('team')];
+      const goals = row[columns.indexOf('totalGoals')]?.value;
+      if (!/^\d+$/.test(goals)) return [];
+      rows.push({
+        sourcePlayerId: player.uid?.match(/^s:600~a:(\d+)$/)?.[1] ?? '',
+        playerName: player.name.trim(),
+        sourceTeamId: team.href?.match(/\/(?:team|club)\/_\/id\/(\d+)/)?.[1] ?? null,
+        teamName: team.name?.trim(), goals: Number(goals), rank: 0,
+      });
+    }
+    return rankScorers(rows);
+  } catch {
+    return [];
+  }
 }
 
 export function parseEspnNews(payload: unknown): ParsedLeagueNews[] {
@@ -261,7 +302,7 @@ export function parseEspnNews(payload: unknown): ParsedLeagueNews[] {
       const images = article.images as { url?: string }[] | undefined;
       const title = String(article.headline ?? article.title ?? '').trim();
       const url = String(links?.web?.href ?? article.published ?? '').trim();
-      if (!title) return null;
+      if (!title || !url.startsWith('https://')) return null;
       return {
         title,
         description: String(article.description ?? '').slice(0, 800),

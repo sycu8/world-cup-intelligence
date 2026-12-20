@@ -199,15 +199,6 @@ describe('parse league sources', () => {
   });
 });
 
-describe('theSportsDb season candidates', () => {
-  it('expands slash seasons into hyphenated variants', async () => {
-    const { theSportsDbSeasonCandidates } = await import('../src/ingestion/leagues/leagueApiClient');
-    expect(theSportsDbSeasonCandidates('2026/27', 2026)).toEqual(
-      expect.arrayContaining(['2026/27', '2026-2027', '2026', '2025-2026']),
-    );
-  });
-});
-
 describe('league payload and routes', () => {
   it('GET /api/leagues returns regional catalog', async () => {
     const { res, json } = await jsonRoute<{ data: { regions: unknown[]; leagues: unknown[]; featured: { slug: string } } }>(

@@ -45,7 +45,7 @@ export const CLUB_LEAGUES: readonly LeagueCatalogEntry[] = [
     format: 'league_table',
     season: '2026-2027',
     year: 2026,
-    espnSlug: 'vie.1',
+    espnSlug: null,
     /** Vietnamese V.League 1 (not K League — 4689). */
     theSportsDbId: '4803',
     newsKeywords: ['v.league', 'v-league', 'vleague', 'giải vô địch quốc gia', 'bóng đá việt nam'],
@@ -61,8 +61,8 @@ export const CLUB_LEAGUES: readonly LeagueCatalogEntry[] = [
     region: 'asean',
     countryCode: null,
     format: 'groups_knockout',
-    /** TheSportsDB season string; ESPN uses aff.championship. */
-    season: '2025-2026',
+    /** Single-year tournament. */
+    season: '2026',
     year: 2026,
     espnSlug: 'aff.championship',
     theSportsDbId: '5889',
@@ -86,7 +86,7 @@ export const CLUB_LEAGUES: readonly LeagueCatalogEntry[] = [
     region: 'japan',
     countryCode: 'JP',
     format: 'league_table',
-    season: '2026',
+    season: '2026-2027',
     year: 2026,
     espnSlug: 'jpn.1',
     /** Japanese J1 League (4484 was Coupe de France). */

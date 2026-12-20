@@ -40,6 +40,7 @@ export async function buildTopScorersPayload(
      WHERE m.tournament_id = ?
        AND m.status IN ('completed', 'finished')
        AND me.player_id IS NOT NULL
+       AND COALESCE(me.period, '') NOT IN ('PEN','SO')
        AND me.event_type IN (${placeholders})
      GROUP BY p.id
      ORDER BY goals DESC, p.name ASC
@@ -55,11 +56,12 @@ export async function buildTopScorersPayload(
       goals: number;
     }>();
 
+  let rank = 0;
   return {
     tournamentId,
     updatedAt: new Date().toISOString(),
     scorers: results.map((row, index) => ({
-      rank: index + 1,
+      rank: row.goals === results[index - 1]?.goals ? rank : (rank = index + 1),
       playerId: row.playerId,
       playerName: row.playerName,
       teamId: row.teamId,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type LeagueHubPayload } from '../lib/api';
 import { LeagueTable } from '../components/leagues/LeagueTable';
 import { LeagueMatchList } from '../components/leagues/LeagueMatchList';
@@ -7,11 +7,12 @@ import { NewsArticleCard } from '../components/news/NewsArticleCard';
 import { useI18n } from '../lib/i18n/I18nContext';
 import type { LocaleKey } from '../lib/i18n/locales';
 
-type HubTab = 'overview' | 'standings' | 'fixtures' | 'results' | 'news';
+type HubTab = 'overview' | 'standings' | 'scorers' | 'fixtures' | 'results' | 'news';
 
 const TABS: { id: HubTab; key: LocaleKey }[] = [
   { id: 'overview', key: 'leagues.tabOverview' },
   { id: 'standings', key: 'leagues.tabStandings' },
+  { id: 'scorers', key: 'leagues.scorers' },
   { id: 'fixtures', key: 'leagues.tabFixtures' },
   { id: 'results', key: 'leagues.tabResults' },
   { id: 'news', key: 'leagues.tabNews' },
@@ -19,163 +20,176 @@ const TABS: { id: HubTab; key: LocaleKey }[] = [
 
 export function LeagueHubPage() {
   const { slug = '' } = useParams();
+  return <LeagueHub key={slug} slug={slug} />;
+}
+
+function LeagueHub({ slug }: { slug: string }) {
   const navigate = useNavigate();
   const { t, mode } = useI18n();
+  const vi = mode === 'vi';
   const [data, setData] = useState<LeagueHubPayload | null>(null);
-  const [missing, setMissing] = useState(false);
-  const [tab, setTab] = useState<HubTab>('overview');
+  const [error, setError] = useState<'missing' | 'offline' | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [query, setQuery] = useSearchParams();
+  const tab = TABS.find(item => item.id === query.get('tab'))?.id ?? 'overview';
+  const [limit, setLimit] = useState(15);
+  const overview = tab === 'overview';
+  const open = (id: HubTab) => {
+    setLimit(15);
+    setQuery(id === 'overview' ? {} : { tab: id });
+  };
 
   useEffect(() => {
     let cancelled = false;
-    setMissing(false);
-    api
-      .league(slug)
-      .then((res) => {
-        if (!cancelled) setData(res.data);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setData(null);
-          setMissing(true);
-        }
-      });
-    const timer = setInterval(() => {
-      api
-        .league(slug)
-        .then((res) => {
-          if (!cancelled) setData(res.data);
-        })
-        .catch(() => undefined);
-    }, 30_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [slug]);
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const result = await api.league(slug);
+        if (cancelled) return;
+        setData(result.data);
+        setError(null);
+      } catch (e) {
+        if (cancelled) return;
+        setError(e instanceof Error && e.message === 'API 404' ? 'missing' : 'offline');
+      }
+      timer = setTimeout(load, 60_000);
+    }
+    void load();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [slug, retry]);
 
-  if (missing) {
-    return (
-      <div className="space-y-4">
-        <p>{t('leagues.notFound')}</p>
-        <Link to="/leagues" className="text-cyan hover:underline">
-          ← {t('leagues.back')}
-        </Link>
-      </div>
-    );
-  }
+  const back = <Link to="/leagues" className="text-sm text-cyan hover:underline">← {t('leagues.back')}</Link>;
+  const warning = error && (
+    <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-yellow">
+      {error === 'missing' ? t('leagues.notFound') : vi ? 'Chưa tải được dữ liệu mới.' : 'Could not refresh data.'}
+      <button type="button" className="underline" onClick={() => setRetry(n => n + 1)}>{vi ? 'Thử lại' : 'Retry'}</button>
+    </div>
+  );
+  if (!data) return error ? <div className="panel space-y-4">{back}{warning}</div>
+    : <div className="panel min-h-[40vh] animate-pulse" aria-busy />;
 
-  if (!data) {
-    return <div className="panel min-h-[40vh] animate-pulse" aria-busy />;
-  }
-
-  const name = mode === 'vi' ? data.league.nameVi : data.league.name;
-  const region = mode === 'vi' ? data.regionLabel.vi : data.regionLabel.en;
   const groups = Object.entries(data.standings);
-  const probs = data.matchProbabilities;
+  const stamp = (section: 'standings' | 'matches' | 'scorers') => {
+    const feed = data.feeds?.[section];
+    if (!feed) return null;
+    const time = new Date(feed.updatedAt);
+    const stale = Date.now() - time.getTime() > 60 * 60_000;
+    const date = time.toLocaleString(vi ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return (
+      <p className={'mt-3 text-xs ' + (stale ? 'text-yellow' : 'text-muted')}>
+        {feed.source.toUpperCase()} · {stale ? (vi ? 'Cập nhật chậm' : 'Delayed') : (vi ? 'Cập nhật' : 'Updated')}{' '}
+        <time dateTime={feed.updatedAt}>{date}</time>
+      </p>
+    );
+  };
+  const more = (id: HubTab) => (
+    <button type="button" className="mt-3 min-h-10 text-sm font-medium text-cyan hover:underline"
+      onClick={() => open(id)}>{vi ? 'Xem tất cả' : 'View all'} →</button>
+  );
+  const title = 'font-heading text-lg font-bold';
+  const panel = 'panel min-w-0';
+  const showTable = overview || tab === 'standings';
+  const showScorers = overview || tab === 'scorers';
+  const showResults = tab === 'results';
+  const fixtures = [...data.live, ...data.upcoming];
+  const list = showResults ? data.results : fixtures;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <Link to="/leagues" className="text-sm text-cyan hover:underline">
-          ← {t('leagues.back')}
-        </Link>
-        <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">
-          {region} · {t('leagues.season')} {data.league.season}
-        </p>
-        <h1 className="font-heading text-3xl tracking-tight sm:text-4xl">{name}</h1>
+    <div className="min-w-0 space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          {back}
+          <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight sm:text-4xl">
+            {vi ? data.league.nameVi : data.league.name}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            {vi ? data.regionLabel.vi : data.regionLabel.en} · {t('leagues.season')} {data.league.season}
+          </p>
+        </div>
+        <div className="flex gap-5 text-sm text-muted">
+          {data.live.length > 0 && <span className="text-green">● {data.live.length} {t('leagues.live')}</span>}
+          <span><strong className="text-foreground">{data.results.length}</strong> {vi ? 'trận đã đá' : 'played'}</span>
+          <span><strong className="text-foreground">{data.upcoming.length}</strong> {vi ? 'sắp đá' : 'upcoming'}</span>
+        </div>
       </header>
-
-      <div className="flex flex-wrap gap-1">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`rounded-lg px-3 py-2 text-sm font-medium ${
-              tab === item.id ? 'border-pressing bg-cyan/15 text-cyan' : 'text-foreground/75 hover:bg-panel2/60'
-            }`}
-          >
+      {warning}
+      <nav aria-label={vi ? 'Nội dung giải đấu' : 'League sections'}
+        className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-panel p-1 sm:flex">
+        {TABS.map(item => (
+          <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
+            onClick={() => open(item.id)}
+            className={'min-h-11 rounded-lg px-1 text-sm font-medium sm:flex-1 ' +
+              (tab === item.id ? 'bg-cyan/15 text-cyan' : 'text-foreground/80 hover:bg-panel2')}>
             {t(item.key)}
           </button>
         ))}
-      </div>
-
-      {tab === 'overview' ? (
-        <div className="grid gap-6 lg:grid-cols-5">
-          <section className="panel lg:col-span-3">
-            <h2 className="font-heading text-lg">{t('leagues.live')}</h2>
-            <LeagueMatchList matches={data.live} probs={probs} />
-            <h2 className="mt-6 font-heading text-lg">{t('leagues.upcoming')}</h2>
-            <LeagueMatchList matches={data.upcoming} probs={probs} />
+      </nav>
+      <div className={overview ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]' : ''}>
+        {showTable && (
+          <section className={panel}>
+            <h2 className={title}>{t('leagues.standings')}</h2>
+            {groups.length ? groups.map(([key, rows]) => (
+              <LeagueTable key={key} rows={overview ? rows.slice(0, groups.length > 1 ? 2 : 6) : rows}
+                compact={overview} groupLabel={key === 'table' ? undefined : (vi ? 'Bảng ' : 'Group ') + key} />
+            )) : <p className="mt-3 text-sm text-muted">{t('leagues.emptyStandings')}</p>}
+            {stamp('standings')}
+            {overview && groups.length > 0 && more('standings')}
           </section>
-          <aside className="space-y-4 lg:col-span-2">
-            <section className="panel">
-              <h2 className="mb-2 font-heading text-lg">{t('leagues.standings')}</h2>
-              {groups.slice(0, 1).map(([key, rows]) => (
-                <LeagueTable key={key} rows={rows} groupLabel={key === 'table' ? undefined : key} />
-              ))}
+        )}
+        {showScorers && (
+          <section className={panel}>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className={title}>{vi ? 'Cầu thủ ghi bàn' : t('leagues.scorers')}</h2>
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">{vi ? 'Bàn' : 'Goals'}</span>
+            </div>
+            {data.topScorers.length ? (
+              <ol className="mt-3 divide-y divide-border/60 text-sm">
+                {data.topScorers.slice(0, overview ? 5 : undefined).map(row => (
+                  <li key={row.playerId} className="grid grid-cols-[2rem_1fr_auto] items-center gap-2 py-2">
+                    <span className={'rounded-md py-1 text-center font-mono-data ' +
+                      (row.rank === 1 ? 'bg-yellow/15 font-bold text-yellow' : 'text-muted')}>{row.rank}</span>
+                    <div className="min-w-0">
+                      <p className="font-semibold">{row.playerName}</p>
+                      {row.teamName && <p className="text-xs text-muted">{row.teamName}</p>}
+                    </div>
+                    <strong className="font-mono-data text-lg text-cyan">{row.goals}</strong>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="mt-3 text-sm text-muted">{t('leagues.emptyScorers')}</p>}
+            {stamp('scorers')}
+            {overview && data.topScorers.length > 5 && more('scorers')}
+          </section>
+        )}
+        {overview && (['fixtures', 'results'] as const).map(id => {
+          const rows = id === 'results' ? data.results : fixtures;
+          if (!rows.length && id === 'fixtures' && data.results.length) return null;
+          return (
+            <section key={id} className={panel}>
+              <h2 className={title}>{t(id === 'results' ? 'leagues.results' : data.live.length ? 'leagues.tabFixtures' : 'leagues.upcoming')}</h2>
+              <LeagueMatchList matches={rows.slice(0, 4)} probs={data.matchProbabilities} />
+              {stamp('matches')}
+              {rows.length > 4 && more(id)}
             </section>
-            <section className="panel">
-              <h2 className="mb-2 font-heading text-lg">{t('leagues.scorers')}</h2>
-              {data.topScorers.length ? (
-                <ol className="space-y-2 text-sm">
-                  {data.topScorers.map((row) => (
-                    <li key={row.playerId} className="flex justify-between gap-2">
-                      <span>
-                        {row.rank}. {row.playerName}
-                        <span className="text-muted"> · {row.teamName}</span>
-                      </span>
-                      <span className="font-mono-data text-cyan">{row.goals}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="text-sm text-muted">{t('leagues.emptyScorers')}</p>
-              )}
-            </section>
-          </aside>
-        </div>
-      ) : null}
-
-      {tab === 'standings' ? (
-        <section className="panel space-y-6">
-          {groups.length ? (
-            groups.map(([key, rows]) => (
-              <LeagueTable key={key} rows={rows} groupLabel={groups.length > 1 ? key : undefined} />
-            ))
-          ) : (
-            <p className="text-sm text-muted">{t('leagues.emptyStandings')}</p>
-          )}
-        </section>
-      ) : null}
-
-      {tab === 'fixtures' ? (
-        <section className="panel">
-          <LeagueMatchList matches={[...data.live, ...data.upcoming]} probs={probs} />
-        </section>
-      ) : null}
-
-      {tab === 'results' ? (
-        <section className="panel">
-          <LeagueMatchList matches={data.results} probs={probs} />
-        </section>
-      ) : null}
-
-      {tab === 'news' ? (
-        <section className="space-y-3">
-          {data.news.length ? (
-            data.news.map((article) => (
-              <NewsArticleCard
-                key={article.id}
-                article={article}
-                onSelect={() => navigate(`/news-intelligence/${article.id}`)}
-              />
-            ))
-          ) : (
-            <p className="text-sm text-muted">{t('leagues.emptyNews')}</p>
-          )}
-        </section>
-      ) : null}
+          );
+        })}
+        {(showResults || tab === 'fixtures') && (
+          <section className={panel}>
+            <h2 className={title}>{t(showResults ? 'leagues.results' : 'leagues.tabFixtures')}</h2>
+            {stamp('matches')}
+            <LeagueMatchList matches={list.slice(0, limit)} probs={data.matchProbabilities} />
+            {limit < list.length && <button type="button" className="min-h-11 text-sm text-cyan"
+              onClick={() => setLimit(n => n + 15)}>{vi ? 'Xem thêm' : 'Load more'} ({list.length - limit})</button>}
+          </section>
+        )}
+        {tab === 'news' && (
+          <section className="space-y-3">
+            {data.news.length ? data.news.map(article => (
+              <NewsArticleCard key={article.id} article={article} onSelect={() => navigate('/news-intelligence/' + article.id)} />
+            )) : <p className="text-sm text-muted">{t('leagues.emptyNews')}</p>}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

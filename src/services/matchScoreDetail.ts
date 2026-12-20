@@ -27,7 +27,7 @@ type GoalEventRow = {
   event_type: string;
 };
 
-const GOAL_TYPES = new Set(['goal', 'penalty_goal', 'own_goal']);
+const GOAL_TYPES = new Set(['goal', 'penalty_goal', 'own_goal', 'shootout_goal']);
 
 function pair(home: number, away: number): ScorePair {
   return { home, away };
@@ -65,14 +65,20 @@ export function deriveScoreDetailFromFifa(
   const homeGoals = info.HomeTeam?.Goals ?? [];
   const awayGoals = info.AwayTeam?.Goals ?? [];
 
-  const ht = pair(countGoalsByFifaPeriod(homeGoals, 3), countGoalsByFifaPeriod(awayGoals, 3));
+  const ht = pair(
+    countGoalsByFifaPeriod(homeGoals, 3) + countGoalsByFifaPeriod(homeGoals, 2),
+    countGoalsByFifaPeriod(awayGoals, 3) + countGoalsByFifaPeriod(awayGoals, 2),
+  );
   const h2 = pair(countGoalsByFifaPeriod(homeGoals, 5), countGoalsByFifaPeriod(awayGoals, 5));
-  const et1h = countGoalsByFifaPeriod(homeGoals, 6);
-  const et1a = countGoalsByFifaPeriod(awayGoals, 6);
-  const et2h = countGoalsByFifaPeriod(homeGoals, 7);
-  const et2a = countGoalsByFifaPeriod(awayGoals, 7);
-  const penH = countGoalsByFifaPeriod(homeGoals, 8);
-  const penA = countGoalsByFifaPeriod(awayGoals, 8);
+  // Match Centre uses 7 and 9 for the two extra-time halves, older feeds use 6 and 7.
+  const modern = [...homeGoals, ...awayGoals].some(g => g.Period === 9 || g.Period === 11 ||
+    (g.Period === 7 && parseFifaMinute(g.Minute) <= 105));
+  const et1h = countGoalsByFifaPeriod(homeGoals, modern ? 7 : 6);
+  const et1a = countGoalsByFifaPeriod(awayGoals, modern ? 7 : 6);
+  const et2h = countGoalsByFifaPeriod(homeGoals, modern ? 9 : 7);
+  const et2a = countGoalsByFifaPeriod(awayGoals, modern ? 9 : 7);
+  const penH = countGoalsByFifaPeriod(homeGoals, 8) + countGoalsByFifaPeriod(homeGoals, 11);
+  const penA = countGoalsByFifaPeriod(awayGoals, 8) + countGoalsByFifaPeriod(awayGoals, 11);
 
   const ft90 = pair(ht.home + h2.home, ht.away + h2.away);
   const penalties = penH + penA > 0 ? pair(penH, penA) : undefined;
@@ -87,8 +93,8 @@ export function deriveScoreDetailFromFifa(
     if (m == null) continue;
     if (g.Period === 3) minutes1H.push(m);
     if (g.Period === 5) minutes2H.push(m);
-    if (g.Period === 6) minutesEt1.push(m);
-    if (g.Period === 7) minutesEt2.push(m);
+    if (g.Period === (modern ? 7 : 6)) minutesEt1.push(m);
+    if (g.Period === (modern ? 9 : 7)) minutesEt2.push(m);
   }
 
   for (const ev of timeline?.Event ?? []) {

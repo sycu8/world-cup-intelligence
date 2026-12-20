@@ -36,8 +36,14 @@ export async function handleScheduledCron(
         idempotencyKey: crypto.randomUUID(),
       });
       await env.INGEST_QUEUE.send({ type: 'crawl_news', idempotencyKey: crypto.randomUUID() });
-      await env.INGEST_QUEUE.send({ type: 'sync_leagues', idempotencyKey: crypto.randomUUID() });
-      logInfo('scheduled live prob refresh + news crawl + league sync enqueued');
+      // Run league feeds independently of the minute-by-minute FIFA queue.
+      if (ctx) {
+        const { syncAllClubLeagues } = await import('../ingestion/leagues/syncLeagues');
+        ctx.waitUntil(syncAllClubLeagues(env));
+      } else {
+        await env.INGEST_QUEUE.send({ type: 'sync_leagues', idempotencyKey: crypto.randomUUID() });
+      }
+      logInfo('scheduled live probability, news and league refresh');
       return;
     }
 

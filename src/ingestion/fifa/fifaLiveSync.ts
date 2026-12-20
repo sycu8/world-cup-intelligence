@@ -192,7 +192,7 @@ async function syncMatchEvents(
     stmts.push(
       db.prepare(
         `INSERT INTO match_events (id, match_id, team_id, player_id, related_player_id, event_type, minute, period, outcome, xg, source_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
+         VALUES (?, ?, ?, (SELECT id FROM players WHERE id=?), (SELECT id FROM players WHERE id=?), ?, ?, ?, NULL, NULL, ?)`,
       ).bind(
         `ev-fifa-${matchId}-${seq}`,
         matchId,
@@ -210,7 +210,11 @@ async function syncMatchEvents(
   const ingestGoals = (goals: FifaGoal[] | undefined, teamId: string, players: typeof home.Players) => {
     for (const g of goals ?? []) {
       const minute = parseFifaMinute(g.Minute);
-      pushEvent(teamId, 'goal', minute, periodLabel(g.Period), playerIdFromFifa(players, g.IdPlayer));
+      const shootout = g.Period === 11 || g.Period === 8;
+      const type = shootout ? 'shootout_goal' : g.Type === 3 ? 'own_goal' : g.Type === 1 ? 'penalty_goal' : 'goal';
+      const period = shootout ? 'PEN' : g.Period === 9 ? 'ET2' :
+        g.Period === 7 && minute <= 105 ? 'ET1' : periodLabel(g.Period);
+      pushEvent(teamId, type, minute, period, playerIdFromFifa(players, g.IdPlayer));
     }
   };
 
@@ -240,8 +244,10 @@ async function syncMatchEvents(
 
   if (!stmts.length) return;
 
-  await db.prepare(`DELETE FROM match_events WHERE match_id = ? AND source_id = ?`).bind(matchId, FIFA_SOURCE_ID).run();
-  await db.batch(stmts);
+  await db.batch([
+    db.prepare(`DELETE FROM match_events WHERE match_id = ? AND source_id = ?`).bind(matchId, FIFA_SOURCE_ID),
+    ...stmts,
+  ]);
 }
 
 async function syncTeamStats(

@@ -34,12 +34,13 @@ leagueRoutes.get('/:slug', async (c) => {
 leagueRoutes.post('/sync', async (c) => {
   const cfg = parseEnv(c.env);
   const token = c.req.header('X-Admin-Token');
-  if (cfg.adminToken && token !== cfg.adminToken) {
+  if (!cfg.adminToken || token !== cfg.adminToken) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
   const slug = c.req.query('slug');
   const league = slug ? getLeagueBySlug(slug) : undefined;
+  if (slug && (!league || league.format === 'world_cup')) return c.json({ error: 'Unknown league' }, 400);
   const results =
     league && league.format !== 'world_cup'
       ? [await syncLeague(c.env, league)]
