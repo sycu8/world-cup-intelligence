@@ -265,6 +265,14 @@ describe('coverage branch sweep — component single-branch batch', () => {
     expect(screen.getByText('Cuong Le Sy')).toBeTruthy();
   });
 
+  it.each(['vi', 'en'] as const)('Footer links to the author’s Buy Me a Coffee page (%s)', (mode) => {
+    renderWithI18n(React.createElement(Footer), mode);
+    const link = screen.getByRole('link', { name: 'Buy Me a Coffee' });
+    expect(link.getAttribute('href')).toBe('https://buymeacoffee.com/sycule');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
   it('BrandLogo compact mode uses smaller dimensions', () => {
     renderWithI18n(React.createElement(BrandLogo, { compact: true }));
     const img = document.querySelector('img');
