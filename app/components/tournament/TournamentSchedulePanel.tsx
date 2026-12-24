@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { startTransition, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ScheduleMatch } from '../../lib/api';
 import { resolveMatchHref } from '../../lib/matchPaths';
@@ -14,7 +14,7 @@ import { MatchResultScore, hasMatchResult } from '../match/MatchResultScore';
 import { MatchScoreBreakdown } from '../match/MatchScoreBreakdown';
 import { MatchForecastScore } from '../match/MatchForecastScore';
 import { MatchForecastExtras } from '../match/MatchForecastExtras';
-import { formatKickoffDateLong, getViewerLocale, localDateKey, SCHEDULE_TZ } from '../../lib/matchKickoffDisplay';
+import { formatKickoffDateLong, getViewerLocale, getViewerTimezone, scheduleClock, localDateKey, SCHEDULE_TZ } from '../../lib/matchKickoffDisplay';
 
 type Props = {
   byDate: Record<string, ScheduleMatch[]>;
@@ -38,6 +38,7 @@ export function TournamentSchedulePanel({
   const appLocale = mode === 'en' ? 'en' : 'vi-VN';
   const locale = useMemo(() => getViewerLocale(appLocale), [appLocale]);
   const scheduleTz = SCHEDULE_TZ;
+  const clock = useMemo(() => scheduleClock(getViewerTimezone(), locale), [locale]);
 
   const [stageFilter, setStageFilter] = useState<StageFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -159,7 +160,7 @@ export function TournamentSchedulePanel({
 
     return (
       <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-muted">
-        <MatchKickoffDisplay kickoffUtc={m.kickoff_utc} showLocalReference />
+        <MatchKickoffDisplay clock={clock} kickoffUtc={m.kickoff_utc} showLocalReference />
         {m.stage === 'Group' && m.group_code ? ` · ${t('calendar.groupLabel')} ${m.group_code}` : ''}
         {m.stage && m.stage !== 'Group' ? ` · ${matchStageLabel(m.stage, t)}` : ''}
         {hasMatchResult(m.status) && (
@@ -234,8 +235,12 @@ export function TournamentSchedulePanel({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <input
           type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          defaultValue=""
+          onChange={(e) => {
+            // Let native text entry paint independently from the schedule grid.
+            const next = e.currentTarget.value;
+            startTransition(() => setQuery(next));
+          }}
           placeholder={t('common.searchPlaceholder')}
           className="w-full flex-1 rounded-lg border border-border bg-panel2/80 px-3 py-2 text-sm outline-none focus:border-pressing"
         />
@@ -364,7 +369,7 @@ export function TournamentSchedulePanel({
                           className="flex flex-wrap items-center gap-2 px-2 py-2 text-sm transition hover:bg-pressing/5 sm:px-3"
                         >
                           <time className="w-14 shrink-0 font-mono-data text-[10px] text-muted sm:w-16">
-                            <MatchKickoffDisplay kickoffUtc={m.kickoff_utc} showLocalReference={false} showGmt7Label />
+                            <MatchKickoffDisplay clock={clock} kickoffUtc={m.kickoff_utc} showLocalReference={false} showGmt7Label />
                           </time>
                           <span className="min-w-0 flex-1 font-medium">
                             <MatchTeamsWithFlags

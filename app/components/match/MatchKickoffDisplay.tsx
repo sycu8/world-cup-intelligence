@@ -6,11 +6,13 @@ import {
   getViewerTimezone,
   kickoffDisplayParts,
   SCHEDULE_TZ,
+  type scheduleClock,
   timezoneShortLabel,
 } from '../../lib/matchKickoffDisplay';
 
 type Props = {
   kickoffUtc: string;
+  clock?: ReturnType<typeof scheduleClock>;
   showDate?: boolean;
   /** When true with showDate, date and time stay on one line (no line break). */
   inlineDate?: boolean;
@@ -23,6 +25,7 @@ type Props = {
 
 export function MatchKickoffDisplay({
   kickoffUtc,
+  clock,
   showDate = false,
   inlineDate = false,
   showLocalReference = true,
@@ -33,11 +36,10 @@ export function MatchKickoffDisplay({
 }: Props) {
   const { mode, t } = useI18n();
   const appLocale = mode === 'en' ? 'en' : 'vi-VN';
-  const locale = useMemo(() => getViewerLocale(appLocale), [appLocale]);
-  const viewerTz = useMemo(() => getViewerTimezone(), []);
+  const locale = useMemo(() => clock && !showDate ? appLocale : getViewerLocale(appLocale), [appLocale, clock, showDate]);
   const parts = useMemo(
-    () => kickoffDisplayParts(kickoffUtc, viewerTz, locale),
-    [kickoffUtc, viewerTz, locale],
+    () => clock ? clock(kickoffUtc) : kickoffDisplayParts(kickoffUtc, getViewerTimezone(), locale),
+    [kickoffUtc, clock, locale],
   );
 
   return (
