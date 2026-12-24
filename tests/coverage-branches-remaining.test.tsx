@@ -304,7 +304,7 @@ describe('coverage branches — remaining components', () => {
     const user = userEvent.setup();
     const view = renderApp(<NewsIntelligencePage />);
     await waitFor(() => expect(view.container.textContent?.length ?? 0).toBeGreaterThan(20));
-    const buttons = screen.getAllByRole('button');
+    const buttons = await screen.findAllByRole('button');
     if (buttons[0]) await user.click(buttons[0]);
     expect(view.container.textContent?.length ?? 0).toBeGreaterThan(10);
   });
