@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { NewsFeedPanel } from '../components/home/NewsFeedPanel';
@@ -16,29 +16,39 @@ export function NewsIntelligencePage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async (p: number) => {
-    setLoading(true);
+  const requestId = useRef(0);
+  const load = useCallback(async (p: number, background = false) => {
+    const id = ++requestId.current;
+    if (!background) setLoading(true);
     try {
       const r = await api.news({ page: p, pageSize: PAGE_SIZE });
-      setHot(r.data.hot);
-      setArticles(r.data.articles);
-      setLastCrawl(r.meta.lastCrawl);
-      setTotalPages(r.meta.totalPages);
+      if (id !== requestId.current) return;
+      startTransition(() => {
+        setHot(r.data.hot);
+        setArticles(r.data.articles);
+        setLastCrawl(r.meta.lastCrawl);
+        setTotalPages(r.meta.totalPages);
+        setLoading(false);
+      });
     } catch {
-      setHot([]);
-      setArticles([]);
-    } finally {
+      if (id !== requestId.current) return;
+      if (!background) {
+        setHot([]);
+        setArticles([]);
+      }
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    load(page);
-  }, [page, load]);
-
-  useEffect(() => {
-    const t = setInterval(() => load(page), REFRESH_MS);
-    return () => clearInterval(t);
+    void load(page);
+    const t = setInterval(() => {
+      if (!document.hidden) void load(page, true);
+    }, REFRESH_MS);
+    return () => {
+      requestId.current++;
+      clearInterval(t);
+    };
   }, [page, load]);
 
   const handlePageChange = (next: number) => {

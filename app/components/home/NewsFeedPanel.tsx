@@ -45,7 +45,7 @@ export function NewsFeedPanel({
           <Bilingual k="news.hot" as="h3" className="text-xs font-semibold uppercase tracking-wider text-live" />
           <ul className="space-y-4">
             {hot.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="[content-visibility:auto] [contain-intrinsic-block-size:auto_320px]">
                 <NewsArticleCard
                   article={a}
                   variant="hot"
@@ -70,7 +70,7 @@ export function NewsFeedPanel({
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2">
             {articles.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="[content-visibility:auto] [contain-intrinsic-block-size:auto_320px]">
                 <NewsArticleCard
                   article={a}
                   variant="standard"
