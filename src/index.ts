@@ -39,6 +39,25 @@ import { injectHomeHtml, injectSeoLandingHtml, findHubPageSpec, injectHubPageHtm
 
 const app = new Hono<{ Bindings: AppEnv }>();
 
+// Retire only the public WCStat routes. Keep API clients and assets on their original host.
+app.use('*', async (c, next) => {
+  if (c.req.method === 'GET' || c.req.method === 'HEAD') {
+    const url = new URL(c.req.url);
+    if (url.hostname === 'wcstat.orangecloud.vn') {
+      const path = url.pathname;
+      if (
+        ['/', '/sitemap.xml', '/robots.txt', '/leagues', '/privacy', '/docs/api'].includes(path) ||
+        findHubPageSpec(path) || findSeoPageByPath(path) ||
+        /^\/(?:leagues|teams|players|lineups|news-intelligence)\/[a-zA-Z0-9_-]+$/.test(path) ||
+        /^\/matches\/[a-zA-Z0-9_-]+(?:\/analysis)?$/.test(path)
+      ) {
+        return c.redirect('https://pitchintel.orangecloud.vn' + path + url.search, 301);
+      }
+    }
+  }
+  await next();
+});
+
 app.use('/api/*', async (c, next) => {
   const config = parseEnv(c.env);
   if (config.corsOrigins.length) {

@@ -46,13 +46,19 @@ export function TournamentSchedulePanel({
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [query, setQuery] = useState('');
 
-  const allDates = useMemo(() => {
-    const set = new Set<string>();
-    for (const m of matches) {
-      if (m.kickoff_utc) set.add(localDateKey(m.kickoff_utc, scheduleTz));
+  // Build labels and keys once per schedule. A narrow search used to scan
+  // the full schedule with Intl for each day missing from the results.
+  const { dayKeys, dayLabels, allDates } = useMemo(() => {
+    const dayKeys = new Map<ScheduleMatch, string>();
+    const dayLabels = new Map<string, string>();
+    for (const match of matches) {
+      if (!match.kickoff_utc) continue;
+      const key = localDateKey(match.kickoff_utc, scheduleTz);
+      dayKeys.set(match, key);
+      if (!dayLabels.has(key)) dayLabels.set(key, formatKickoffDateLong(match.kickoff_utc, scheduleTz, locale));
     }
-    return [...set].sort();
-  }, [matches, scheduleTz]);
+    return { dayKeys, dayLabels, allDates: [...dayLabels.keys()].sort() };
+  }, [matches, scheduleTz, locale]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -65,7 +71,7 @@ export function TournamentSchedulePanel({
         return false;
       }
       if (dayFilter !== 'all') {
-        if (!m.kickoff_utc || localDateKey(m.kickoff_utc, scheduleTz) !== dayFilter) return false;
+        if (dayKeys.get(m) !== dayFilter) return false;
       }
       if (favoritesOnly && !isMatchFavorite(m.id)) return false;
       if (!q) return true;
@@ -73,12 +79,12 @@ export function TournamentSchedulePanel({
         `${m.home_name} ${m.away_name} ${m.home_short ?? ''} ${m.away_short ?? ''} ${m.group_code ?? ''} ${m.stage ?? ''}`.toLowerCase();
       return blob.includes(q);
     });
-  }, [matches, stageFilter, statusFilter, dayFilter, favoritesOnly, query, isMatchFavorite]);
+  }, [matches, dayKeys, stageFilter, statusFilter, dayFilter, favoritesOnly, query, isMatchFavorite]);
 
   const filteredByDate = useMemo(() => {
     const out: Record<string, ScheduleMatch[]> = {};
     for (const m of filtered) {
-      const d = m.kickoff_utc ? localDateKey(m.kickoff_utc, scheduleTz) : 'unknown';
+      const d = dayKeys.get(m) ?? 'unknown';
       if (!out[d]) out[d] = [];
       out[d].push(m);
     }
@@ -86,7 +92,7 @@ export function TournamentSchedulePanel({
       out[d].sort((a, b) => a.kickoff_utc.localeCompare(b.kickoff_utc));
     }
     return out;
-  }, [filtered, scheduleTz]);
+  }, [filtered, dayKeys]);
 
   const dates = Object.keys(filteredByDate).sort();
   const countLabel = t('calendar.countLabel')
@@ -108,11 +114,7 @@ export function TournamentSchedulePanel({
     ];
 
   function formatDayChip(date: string): string {
-    const sample = filteredByDate[date]?.[0] ?? matches.find((m) => m.kickoff_utc && localDateKey(m.kickoff_utc, scheduleTz) === date);
-    if (sample?.kickoff_utc) {
-      return formatKickoffDateLong(sample.kickoff_utc, scheduleTz, locale);
-    }
-    return date;
+    return dayLabels.get(date) ?? date;
   }
 
   function renderMatchActions(m: ScheduleMatch) {
@@ -301,7 +303,7 @@ export function TournamentSchedulePanel({
       ) : (
         <div className="max-h-[70vh] space-y-6 overflow-y-auto pr-1 scrollbar-thin">
           {dates.map((date) => (
-            <div key={date}>
+            <div key={date} className="[content-visibility:auto] [contain-intrinsic-block-size:auto_220px]">
               <p className="sticky top-0 z-10 mb-2 border-b border-border/60 bg-panel py-1 text-xs font-semibold uppercase tracking-wider text-pressing">
                 {formatDayChip(date)}
                 <span className="ml-2 font-normal text-muted">({filteredByDate[date].length})</span>

@@ -62,6 +62,27 @@ describe('index default export', () => {
     mocks.putPathCachedResponse.mockResolvedValue(undefined);
   });
 
+  it.each(['/', '/matches', '/matches/a-vs-b/analysis', '/news-intelligence/doc-a',
+    '/teams/team-w26-j2', '/sitemap.xml', '/robots.txt', '/lich-thi-dau-world-cup-2026'])(
+    'redirects public WCStat requests before path caching for %s', async (path) => {
+      for (const method of ['GET', 'HEAD']) {
+        const url = 'https://wcstat.orangecloud.vn' + path + '?tab=teams';
+        const res = await worker.fetch(new Request(url, { method }), createRouteTestEnv(), mockExecutionCtx);
+        expect(res.status).toBe(301);
+        expect(res.headers.get('location')).toBe('https://pitchintel.orangecloud.vn' + path + '?tab=teams');
+        expect(mocks.getPathCachedResponse).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each(['/ads.txt', '/assets/site.js', '/admin', '/oauth', '/matches/a/edit', '//example.org'])(
+    'keeps non-public or unsupported WCStat paths local for %s', async (path) => {
+      mocks.getPathCachedResponse.mockResolvedValueOnce(new Response('local'));
+      const res = await worker.fetch(new Request('https://wcstat.orangecloud.vn' + path), createRouteTestEnv(), mockExecutionCtx);
+      expect(res.headers.has('location')).toBe(false);
+    },
+  );
+
   it('fetch serves SPA root via ASSETS binding', async () => {
     const html = '<html><head></head><body>PitchIntel</body></html>';
     const assetsFetch = vi.fn(async () => new Response(html, { status: 200 }));
