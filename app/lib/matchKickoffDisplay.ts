@@ -129,3 +129,23 @@ export function kickoffDisplayParts(
     showLocalReference: !inScheduleTz,
   };
 }
+
+/** Build once per schedule, not once per card or filter change. */
+export function scheduleClock(viewerTz: string, locale: string) {
+  const time = (timeZone: string) => new Intl.DateTimeFormat(locale, {
+    timeZone, hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  const primary = time(SCHEDULE_TZ);
+  const local = isVietnamTimezone(viewerTz) ? null : time(viewerTz);
+  const gmt7Label = timezoneShortLabel(SCHEDULE_TZ, locale);
+  const localTzLabel = local ? timezoneShortLabel(viewerTz, locale) : undefined;
+  return (utc: string): Omit<KickoffDisplayParts, 'date'> => {
+    const instant = new Date(utc);
+    const valid = Number.isFinite(instant.getTime());
+    return {
+      time: valid ? primary.format(instant) : 'Invalid Date',
+      localTime: local ? (valid ? local.format(instant) : 'Invalid Date') : undefined,
+      gmt7Label, localTzLabel, showLocalReference: !!local,
+    };
+  };
+}

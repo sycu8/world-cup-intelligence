@@ -9,6 +9,7 @@ import {
   kickoffDisplayParts,
   localDateKey,
   SCHEDULE_TZ,
+  scheduleClock,
   timezoneShortLabel,
   VIETNAM_TZ,
 } from '../app/lib/matchKickoffDisplay';
@@ -89,5 +90,18 @@ describe('matchKickoffDisplay', () => {
     });
     expect(timezoneShortLabel(VIETNAM_TZ, 'en-US')).toBeTruthy();
     Intl.DateTimeFormat = original;
+  });
+});
+
+
+describe('shared schedule clock', () => {
+  it.each([VIETNAM_TZ, 'America/New_York', 'Asia/Kathmandu'])('matches individual cards in %s', zone => {
+    for (const locale of ['vi-VN', 'en-US']) {
+      const format = scheduleClock(zone, locale);
+      for (const kickoff of ['2026-06-11T19:00:00Z', '2026-12-31T17:00:00Z']) {
+        const { date, ...expected } = kickoffDisplayParts(kickoff, zone, locale);
+        expect(format(kickoff)).toEqual(expected);
+      }
+    }
   });
 });
