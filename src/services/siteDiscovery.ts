@@ -53,7 +53,7 @@ Llms-Txt: ${origin}/llms.txt
 
 type SitemapEntry = {
   loc: string;
-  lastmod: string;
+  lastmod?: string;
   changefreq: string;
   priority: string;
 };
@@ -63,12 +63,21 @@ const SITEMAP_STATIC_PATHS = ['/', '/matches', '/leagues', '/guide', '/news-inte
 /** Vietnamese SEO landing pages (mirror src/services/seoPages.ts) */
 const SITEMAP_SEO_PATHS = SEO_PAGE_PATHS;
 
+// Only use UTC dates maintained by PitchIntel (SQLite or ISO), never raw RSS text.
+function sitemapDate(value: string | null, today: string): string | undefined {
+  const day = value?.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?Z?)?$/)?.[1];
+  if (!day || day > today || day.startsWith('0000')) return;
+  const date = new Date(day);
+  // JS rolls dates like February 30 forward into March.
+  if (Number.isFinite(date.getTime()) && date.toISOString().startsWith(day)) return day;
+}
+
 export async function buildSitemapXml(env: AppEnv, origin: string): Promise<string> {
-  const now = new Date().toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
 
   type MatchRow = {
     id: string;
-    kickoff_utc: string;
+    updated_at: string | null;
     stage: string | null;
     group_code: string | null;
     home_name: string;
@@ -76,13 +85,13 @@ export async function buildSitemapXml(env: AppEnv, origin: string): Promise<stri
   };
 
   let matchesResult: { results?: MatchRow[] } = { results: [] };
-  let teamsResult: { results?: { id: string }[] } = { results: [] };
-  let newsResult: { results?: { id: string; published_at: string }[] } = { results: [] };
+  let teamsResult: { results?: { id: string; updated_at: string | null }[] } = { results: [] };
+  let newsResult: { results?: { id: string; created_at: string | null }[] } = { results: [] };
 
   try {
     [matchesResult, teamsResult, newsResult] = await Promise.all([
       env.DB.prepare(
-        `SELECT m.id, m.kickoff_utc, m.stage, m.group_code, ht.name AS home_name, at.name AS away_name
+        `SELECT m.id, m.updated_at, m.stage, m.group_code, ht.name AS home_name, at.name AS away_name
        FROM matches m
        JOIN teams ht ON ht.id = m.home_team_id
        JOIN teams at ON at.id = m.away_team_id
@@ -91,12 +100,15 @@ export async function buildSitemapXml(env: AppEnv, origin: string): Promise<stri
       )
         .bind(WC2026_TOURNAMENT_ID)
         .all<MatchRow>(),
-      env.DB.prepare(`SELECT id FROM teams WHERE id LIKE 'team-w26-%' ORDER BY name`).all<{
+      env.DB.prepare(`SELECT id, updated_at FROM teams WHERE id LIKE 'team-w26-%' ORDER BY name`).all<{
         id: string;
+        updated_at: string | null;
       }>(),
+      // The local article first appears at created_at. RSS published_at mixes date formats
+      // and sorting it as text previously selected Wednesdays instead of recent articles.
       env.DB.prepare(
-        `SELECT id, published_at FROM source_documents ORDER BY published_at DESC LIMIT 1000`,
-      ).all<{ id: string; published_at: string }>(),
+        `SELECT id, created_at FROM source_documents ORDER BY created_at DESC, id DESC LIMIT 1000`,
+      ).all<{ id: string; created_at: string | null }>(),
     ]);
   } catch {
     // Static + SEO URLs still publish when D1 is unavailable (local dev / cold start).
@@ -105,26 +117,23 @@ export async function buildSitemapXml(env: AppEnv, origin: string): Promise<stri
   const urls: SitemapEntry[] = [
     ...SITEMAP_STATIC_PATHS.map((path) => ({
       loc: `${origin}${path}`,
-      lastmod: now,
       changefreq: path === '/' ? 'daily' : 'weekly',
       priority: path === '/' ? '1.0' : '0.8',
     })),
     ...SITEMAP_SEO_PATHS.map((path) => ({
       loc: `${origin}${path}`,
-      lastmod: now,
       changefreq: 'weekly' as const,
       priority: '0.75',
     })),
     ...CLUB_LEAGUES.map((league) => ({
       loc: `${origin}/leagues/${league.slug}`,
-      lastmod: now,
       changefreq: 'hourly' as const,
       priority: '0.85',
     })),
   ];
 
   for (const m of matchesResult.results ?? []) {
-    const lastmod = m.kickoff_utc?.slice(0, 10) ?? now;
+    const lastmod = sitemapDate(m.updated_at, today);
     const slug = buildMatchSlug({
       stage: m.stage,
       groupCode: m.group_code,
@@ -154,14 +163,14 @@ export async function buildSitemapXml(env: AppEnv, origin: string): Promise<stri
   for (const team of teamsResult.results ?? []) {
     urls.push({
       loc: `${origin}/teams/${team.id}`,
-      lastmod: now,
+      lastmod: sitemapDate(team.updated_at, today),
       changefreq: 'weekly',
       priority: '0.6',
     });
   }
 
   for (const article of newsResult.results ?? []) {
-    const lastmod = article.published_at?.slice(0, 10) ?? now;
+    const lastmod = sitemapDate(article.created_at, today);
     urls.push({
       loc: `${origin}/news-intelligence/${article.id}`,
       lastmod,
@@ -173,8 +182,7 @@ export async function buildSitemapXml(env: AppEnv, origin: string): Promise<stri
   const body = urls
     .map(
       (u) => `  <url>
-    <loc>${escapeXml(u.loc)}</loc>
-    <lastmod>${u.lastmod}</lastmod>
+    <loc>${escapeXml(u.loc)}</loc>${u.lastmod ? `\n    <lastmod>${u.lastmod}</lastmod>` : ''}
     <changefreq>${u.changefreq}</changefreq>
     <priority>${u.priority}</priority>
   </url>`,

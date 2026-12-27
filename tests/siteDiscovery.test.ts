@@ -84,7 +84,7 @@ describe('siteDiscovery', () => {
           results: [
             {
               id: 'm-w26-ga-1v2',
-              kickoff_utc: '2026-06-11T19:00:00Z',
+              updated_at: '2026-06-12T01:00:00.000Z',
               stage: 'Group',
               group_code: 'A',
               home_name: 'United States',
@@ -94,11 +94,17 @@ describe('siteDiscovery', () => {
         };
       }
       if (sql.includes("LIKE 'team-w26-%'")) {
-        return { results: [{ id: 'team-w26-a1' }] };
+        return { results: [{ id: 'team-w26-a1', updated_at: '2026-05-28' }] };
       }
       if (sql.includes('FROM source_documents')) {
         return {
-          results: [{ id: 'doc-1', published_at: '2026-06-01T12:00:00Z' }],
+          results: [
+            { id: 'doc-1', published_at: 'Wed, 9 Sep 2026 23:09:22 EST', created_at: '2026-09-10 03:23:17' },
+            { id: 'missing', created_at: null },
+            { id: 'invalid', created_at: '2026-02-30' },
+            { id: 'rss', created_at: 'Wed, 9 Sep 2026 23:09:22 EST' },
+            { id: 'future', created_at: '9999-01-01' },
+          ],
         };
       }
       return { results: [] };
@@ -138,7 +144,20 @@ describe('siteDiscovery', () => {
     expect(xml).toContain(`<loc>${ORIGIN}/lineups/vong-bang-a-united-states-vs-mexico</loc>`);
     expect(xml).toContain(`<loc>${ORIGIN}/teams/team-w26-a1</loc>`);
     expect(xml).toContain(`<loc>${ORIGIN}/news-intelligence/doc-1</loc>`);
-    expect(xml).toContain('<lastmod>2026-06-11</lastmod>');
-    expect(xml).toContain('<lastmod>2026-06-01</lastmod>');
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+    const dates = new Map(Array.from(doc.querySelectorAll('url'), (entry) => [
+      entry.querySelector('loc')?.textContent,
+      entry.querySelector('lastmod')?.textContent,
+    ]));
+    expect(dates.get(`${ORIGIN}/matches/vong-bang-a-united-states-vs-mexico`)).toBe('2026-06-12');
+    expect(dates.get(`${ORIGIN}/teams/team-w26-a1`)).toBe('2026-05-28');
+    expect(dates.get(`${ORIGIN}/news-intelligence/doc-1`)).toBe('2026-09-10');
+    for (const id of ['missing', 'invalid', 'rss', 'future']) {
+      const url = `${ORIGIN}/news-intelligence/${id}`;
+      expect(dates.has(url)).toBe(true);
+      expect(dates.get(url)).toBeUndefined();
+    }
+    expect(doc.querySelectorAll('lastmod')).toHaveLength(5);
   });
 });
