@@ -1,14 +1,18 @@
-# World Cup Intelligence (PitchIntel)
+# PitchIntel
 
-**PitchIntel** — nền tảng phân tích chiến thuật & xác suất cho **FIFA World Cup 2026**, chạy trên Cloudflare Workers.
+[**Mở PitchIntel**](https://pitchintel.orangecloud.vn/) &nbsp; · &nbsp; [Tính năng chính](#tính-năng-chính) · [Thuật toán xác suất](#thuật-toán-xác-suất) · [Quick start](#quick-start)
 
-🌐 **Production:** [wcstat.orangecloud.vn](https://wcstat.orangecloud.vn) · **UAT:** [wcstat-uat.orangecloud.vn](https://wcstat-uat.orangecloud.vn) (Cloudflare Access)
+Đọc diễn biến trận đấu, đối chiếu thống kê cầu thủ và xem mô hình ước tính xác suất thắng, hòa, thua.
 
----
+Football match analysis on Cloudflare Workers. Explore tactics, team and player statistics, and model estimates for match outcomes.
 
-## Cập nhật mới (06/2026)
+> **Bắt đầu** · Chọn một trận, xem số liệu hai đội và so sánh dự báo trước trận với kết quả thực tế. Xác suất là ước tính của mô hình.
 
-Phiên bản production ([wcstat.orangecloud.vn](https://wcstat.orangecloud.vn)) — xác minh qua Cloudflare Dashboard hoặc `GET /api/health` (`lastFifaSync`, `lastDataRefresh`).
+[Môi trường UAT](https://wcstat-uat.orangecloud.vn) · Cloudflare Access
+
+## World Cup 2026 · Ghi chú tháng 6
+
+Phiên bản production ([pitchintel.orangecloud.vn](https://pitchintel.orangecloud.vn)) — xác minh qua Cloudflare Dashboard hoặc `GET /api/health` (`lastFifaSync`, `lastDataRefresh`).
 
 ### Minh chứng trên web (Mexico 2–0 South Africa)
 
